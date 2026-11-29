@@ -1,88 +1,93 @@
 # Student Job & Internship Portal
 
-A full-stack MERN application that connects students with companies and helps them find and apply for job and internship opportunities.
-
-## Features
-
-### Student
-- Register and log in securely.
-- Browse available jobs and internships.
-- Search and view job details.
-- Apply for jobs with a cover letter.
-- Upload and manage resumes.
-- View submitted applications and application statuses.
-- Manage student profile.
-
-### Company
-- Register and log in as a company.
-- Post new job opportunities.
-- View and manage posted jobs.
-- View applicants and their details.
-- Accept or reject applications.
-- Update application statuses.
+A full-stack MERN application that connects students with companies and simplifies the job and internship application process.
 
 ## Technologies Used
 
-- **Frontend:** React.js, JavaScript, HTML, CSS
+- **Frontend:** React.js, Vite, HTML, CSS, JavaScript
 - **Backend:** Node.js, Express.js
 - **Database:** MongoDB Atlas
-- **Authentication:** JWT
-- **Tools:** VS Code, Git, GitHub, Postman
+- **Authentication:** JWT and bcrypt
+- **API Communication:** Axios / Fetch
+
+## Main Features
+
+### Student
+- Register and log in securely
+- Browse and search job and internship opportunities
+- Filter jobs based on relevant criteria
+- Save jobs for later
+- Apply for available opportunities
+- Track application status
+- Upload and manage resumes
+- View scheduled interviews
+- Manage profile information
+
+### Company
+- Register and log in as a company
+- Post job and internship opportunities
+- Manage posted jobs
+- View student applications
+- Update application statuses
+- Schedule and manage interviews
 
 ## Project Structure
 
 ```text
 student-job-portal/
-├── client/       # React frontend
-└── server/       # Node.js and Express backend
+├── client/
+│   └── src/
+│       ├── components/
+│       └── pages/
+├── server/
+│   ├── models/
+│   ├── routes/
+│   ├── controllers/
+│   └── middleware/
+└── README.md
 ```
 
-## Installation and Setup
+## Installation
 
-### 1. Clone the repository
+1. Clone the repository.
 
 ```bash
-git clone https://github.com/gajulapallisabiha/student-job-portal.git
+git clone <repository-url>
 cd student-job-portal
 ```
 
-### 2. Start the backend
+2. Install backend dependencies.
 
 ```bash
 cd server
 npm install
 ```
 
-Create a `.env` file inside the `server` folder:
+3. Configure backend environment variables in `server/.env`.
 
-```env
-PORT=5000
-MONGO_URI=your_mongodb_connection_string
-JWT_SECRET=your_secret_key
-```
-
-Start the backend:
+4. Start the backend.
 
 ```bash
 npm start
 ```
 
-### 3. Start the frontend
-
-Open another terminal:
+5. Open another terminal and install frontend dependencies.
 
 ```bash
 cd client
 npm install
+```
+
+6. Start the frontend.
+
+```bash
 npm run dev
 ```
 
-Open the local URL displayed by Vite in your browser.
+## Environment Configuration
 
-## Application Purpose
+Configure the required MongoDB connection string, JWT secret, and frontend API URL using environment variables. Never commit passwords, secrets, or `.env` files to GitHub.
 
-The Student Job & Internship Portal simplifies the recruitment process by providing a common platform for students and companies. Students can discover opportunities and track applications, while companies can post jobs and manage applicants.
+## Purpose
 
-## Author
-
-Developed as a B.Sc. Computer Science academic project.
+The project aims to simplify the recruitment process by providing a centralized platform for students and companies to manage job opportunities, applications, and interviews.
