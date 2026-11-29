@@ -1,11 +1,12 @@
+
 import { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import API_URL from "../api";
+import "./Apply.css";
 
 function Apply() {
   const navigate = useNavigate();
   const location = useLocation();
-
   const job = location.state?.job;
 
   const [coverLetter, setCoverLetter] = useState("");
@@ -16,11 +17,14 @@ function Apply() {
 
   if (!job) {
     return (
-      <div style={{ padding: "40px", textAlign: "center" }}>
-        <h2>Job information not found</h2>
-        <button onClick={() => navigate("/jobs")}>
-          Back to Jobs
-        </button>
+      <div className="apply-page">
+        <div className="apply-container apply-not-found">
+          <h2>Job information not found</h2>
+          <p>Please return to the jobs page and select a job.</p>
+          <button onClick={() => navigate("/jobs")} className="apply-primary-btn">
+            Back to Jobs
+          </button>
+        </div>
       </div>
     );
   }
@@ -52,6 +56,8 @@ function Apply() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
+
     setError("");
     setMessage("");
 
@@ -76,21 +82,17 @@ function Apply() {
 
     try {
       const formData = new FormData();
-
       formData.append("jobId", job._id);
       formData.append("coverLetter", coverLetter);
       formData.append("resume", resume);
 
-      const response = await fetch(
-        `${API_URL}/applications`,
-        {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-          body: formData,
-        }
-      );
+      const response = await fetch(`${API_URL}/applications`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        body: formData,
+      });
 
       const data = await response.json();
 
@@ -101,198 +103,123 @@ function Apply() {
       setMessage("Application submitted successfully!");
       setCoverLetter("");
       setResume(null);
+      e.target.reset();
 
       setTimeout(() => {
         navigate("/my-applications");
       }, 1500);
-
     } catch (err) {
       console.error("Application error:", err);
-      setError(err.message);
+      setError(err.message || "Something went wrong. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div style={styles.page}>
-      <div style={styles.container}>
+    <div className="apply-page">
+      <div className="apply-container">
         <button
+          type="button"
           onClick={() => navigate("/jobs")}
-          style={styles.backButton}
+          className="apply-back-btn"
         >
           ← Back to Jobs
         </button>
 
-        <h1>Apply for Job</h1>
+        <div className="apply-heading">
+          <span className="apply-eyebrow">TAKE THE NEXT STEP</span>
+          <h1>Apply for this <span>Opportunity</span></h1>
+          <p>Show the employer why you're the right fit for this role.</p>
+        </div>
 
-        <h2>{job.title}</h2>
-        <h3>{job.company}</h3>
+        <div className="apply-job-card">
+          <div className="apply-job-icon">✦</div>
+          <div className="apply-job-details">
+            <h2>{job.title}</h2>
+            <h3>{job.company}</h3>
+            <div className="apply-job-meta">
+              <span>⌖ {job.location || "Location not specified"}</span>
+              <span>◈ {job.type || "Job"}</span>
+            </div>
+          </div>
+        </div>
 
-        <p><strong>Location:</strong> {job.location}</p>
-        <p><strong>Type:</strong> {job.type}</p>
+        <div className="apply-section-heading">
+          <h2>Your Application</h2>
+          <p>Complete the details below to submit your application.</p>
+        </div>
 
-        <hr />
+        <form onSubmit={handleSubmit} className="apply-form">
+          <div className="apply-field">
+            <label htmlFor="coverLetter">
+              Cover Letter <span className="apply-required">*</span>
+            </label>
+            <textarea
+              id="coverLetter"
+              value={coverLetter}
+              onChange={(e) => setCoverLetter(e.target.value)}
+              placeholder="Introduce yourself, describe your relevant skills and explain why you're interested in this opportunity..."
+              rows={7}
+              maxLength={3000}
+            />
+            <div className="apply-character-count">
+              {coverLetter.length}/3000 characters
+            </div>
+          </div>
 
-        <form onSubmit={handleSubmit}>
-          <label style={styles.label}>
-            Cover Letter
-          </label>
+          <div className="apply-field">
+            <label htmlFor="resume">
+              Upload Your Resume <span className="apply-required">*</span>
+            </label>
+            <div className="apply-upload-box">
+              <div className="apply-upload-icon">↑</div>
+              <h3>{resume ? "Resume selected" : "Choose your resume"}</h3>
+              <p>
+                {resume
+                  ? resume.name
+                  : "Upload your latest resume in PDF format"}
+              </p>
+              <input
+                id="resume"
+                type="file"
+                accept=".pdf,application/pdf"
+                onChange={handleResumeChange}
+              />
+              <label htmlFor="resume" className="apply-upload-btn">
+                Browse Files
+              </label>
+              <span className="apply-file-help">PDF only · Maximum 5 MB</span>
+            </div>
+          </div>
 
-          <textarea
-            value={coverLetter}
-            onChange={(e) => setCoverLetter(e.target.value)}
-            placeholder="Write why you are interested in this position..."
-            rows="7"
-            style={styles.textarea}
-          />
+          {error && <div className="apply-alert apply-error">{error}</div>}
+          {message && <div className="apply-alert apply-success">{message}</div>}
 
-          <label style={styles.label}>
-            Upload Resume (PDF only)
-          </label>
-
-          <input
-            type="file"
-            accept=".pdf,application/pdf"
-            onChange={handleResumeChange}
-            style={styles.fileInput}
-          />
-
-          <p style={styles.helpText}>
-            Upload your resume in PDF format. Maximum size: 5 MB.
-          </p>
-
-          {resume && (
-            <p style={styles.success}>
-              Selected file: {resume.name}
-            </p>
-          )}
-
-          {error && (
-            <p style={styles.error}>{error}</p>
-          )}
-
-          {message && (
-            <p style={styles.success}>{message}</p>
-          )}
-
-          <div style={styles.buttonContainer}>
+          <div className="apply-actions">
             <button
               type="submit"
               disabled={loading}
-              style={styles.submitButton}
+              className="apply-primary-btn"
             >
-              {loading ? "Submitting..." : "Submit Application"}
+              {loading ? "Submitting..." : "Submit Application →"}
             </button>
-
             <button
               type="button"
               onClick={() => navigate("/jobs")}
-              style={styles.cancelButton}
+              className="apply-cancel-btn"
             >
               Cancel
             </button>
           </div>
+
+          <p className="apply-footer-note">
+            Please review your details before submitting your application.
+          </p>
         </form>
       </div>
     </div>
   );
 }
-
-const styles = {
-  page: {
-    minHeight: "100vh",
-    background: "#f5f7fb",
-    padding: "40px 20px",
-  },
-
-  container: {
-    maxWidth: "700px",
-    margin: "0 auto",
-    background: "white",
-    padding: "35px",
-    borderRadius: "15px",
-    boxShadow: "0 5px 20px rgba(0,0,0,0.08)",
-  },
-
-  backButton: {
-    padding: "9px 15px",
-    border: "none",
-    borderRadius: "6px",
-    cursor: "pointer",
-    marginBottom: "15px",
-  },
-
-  label: {
-    display: "block",
-    fontWeight: "bold",
-    marginTop: "20px",
-    marginBottom: "10px",
-  },
-
-  textarea: {
-    width: "100%",
-    padding: "12px",
-    borderRadius: "8px",
-    border: "1px solid #ccc",
-    boxSizing: "border-box",
-    resize: "vertical",
-    marginBottom: "10px",
-    fontSize: "15px",
-  },
-
-  fileInput: {
-    display: "block",
-    width: "100%",
-    padding: "12px",
-    border: "1px solid #ccc",
-    borderRadius: "8px",
-    boxSizing: "border-box",
-    background: "#f9fafb",
-  },
-
-  helpText: {
-    color: "#666",
-    fontSize: "13px",
-  },
-
-  buttonContainer: {
-    display: "flex",
-    gap: "12px",
-    marginTop: "25px",
-  },
-
-  submitButton: {
-    flex: 1,
-    padding: "13px",
-    background: "#2563eb",
-    color: "white",
-    border: "none",
-    borderRadius: "8px",
-    fontSize: "16px",
-    fontWeight: "bold",
-    cursor: "pointer",
-  },
-
-  cancelButton: {
-    padding: "13px 25px",
-    background: "#e5e7eb",
-    color: "#333",
-    border: "none",
-    borderRadius: "8px",
-    fontSize: "16px",
-    cursor: "pointer",
-  },
-
-  error: {
-    color: "red",
-    marginTop: "15px",
-  },
-
-  success: {
-    color: "green",
-    marginTop: "15px",
-  },
-};
 
 export default Apply;
