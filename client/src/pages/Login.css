@@ -465,3 +465,15 @@
     gap: 13px;
   }
 }
+.login-password-toggle {
+  background: transparent;
+  border: none;
+  color: #f5a2c5;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 8px;
+}
+
+.login-password-toggle:hover {
+  color: #ffffff;
+}

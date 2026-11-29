@@ -10,6 +10,7 @@ function Login() {
   const [role, setRole] = useState("STUDENT");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const navigate = useNavigate();
 
@@ -27,6 +28,11 @@ function Login() {
 
     if (!emailPattern.test(trimmedEmail)) {
       setError("Please enter a valid email address.");
+      return;
+    }
+
+    if (password.length < 6) {
+      setError("Password must contain at least 6 characters.");
       return;
     }
 
@@ -52,20 +58,15 @@ function Login() {
         return;
       }
 
-      if (data.token) {
-        localStorage.setItem("token", data.token);
+      if (!data.token || !data.user) {
+        setError("Invalid server response. Please try again.");
+        return;
       }
 
-      if (data.user) {
-        localStorage.setItem("user", JSON.stringify(data.user));
-      }
+      localStorage.setItem("token", data.token);
+      localStorage.setItem("user", JSON.stringify(data.user));
 
-      const loggedUser = data.user;
-
-      if (
-        loggedUser?.role?.toUpperCase() === "COMPANY" ||
-        role === "COMPANY"
-      ) {
+      if (data.user.role?.toUpperCase() === "COMPANY") {
         navigate("/company-dashboard");
       } else {
         navigate("/jobs");
@@ -78,13 +79,22 @@ function Login() {
     }
   };
 
+  const handleEmailChange = (e) => {
+    setEmail(e.target.value);
+    setError("");
+  };
+
+  const handlePasswordChange = (e) => {
+    setPassword(e.target.value);
+    setError("");
+  };
+
   return (
     <div className="login-page">
       <div className="login-glow login-glow-one"></div>
       <div className="login-glow login-glow-two"></div>
 
       <div className="login-layout">
-        {/* LEFT WELCOME SECTION */}
         <div className="login-welcome">
           <div className="login-brand">
             <div className="login-brand-icon">✦</div>
@@ -139,7 +149,6 @@ function Login() {
           </div>
         </div>
 
-        {/* RIGHT LOGIN CARD */}
         <div className="login-form-section">
           <div className="login-card">
             <div className="login-card-top">
@@ -160,7 +169,7 @@ function Login() {
                 <input
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={handleEmailChange}
                   placeholder="Enter your email"
                   autoComplete="email"
                   required
@@ -171,13 +180,21 @@ function Login() {
               <div className="login-input-wrap">
                 <span className="login-input-icon">⌑</span>
                 <input
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={handlePasswordChange}
                   placeholder="Enter your password"
                   autoComplete="current-password"
                   required
                 />
+                <button
+                  type="button"
+                  className="login-password-toggle"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? "Hide" : "Show"}
+                </button>
               </div>
 
               <label>Continue as</label>
@@ -188,7 +205,10 @@ function Login() {
                   className={`login-role-option ${
                     role === "STUDENT" ? "active" : ""
                   }`}
-                  onClick={() => setRole("STUDENT")}
+                  onClick={() => {
+                    setRole("STUDENT");
+                    setError("");
+                  }}
                 >
                   <span className="role-symbol">S</span>
                   <span>Student</span>
@@ -199,7 +219,10 @@ function Login() {
                   className={`login-role-option ${
                     role === "COMPANY" ? "active" : ""
                   }`}
-                  onClick={() => setRole("COMPANY")}
+                  onClick={() => {
+                    setRole("COMPANY");
+                    setError("");
+                  }}
                 >
                   <span className="role-symbol">C</span>
                   <span>Company</span>
