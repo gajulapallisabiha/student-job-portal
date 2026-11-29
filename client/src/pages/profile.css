@@ -770,3 +770,94 @@
     font-size: 21px;
   }
 }
+
+/* PROFILE COMPLETION */
+
+.profile-completion-card {
+  margin-bottom: 28px;
+  padding: 23px 26px;
+  border: 1px solid rgba(232, 90, 155, 0.22);
+  border-radius: 15px;
+  background: linear-gradient(145deg, #342e38, #2e2932);
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.13);
+}
+
+.profile-completion-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 17px;
+}
+
+.profile-completion-heading h3 {
+  margin: 7px 0 5px;
+  color: #fff5fa;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.profile-completion-heading p {
+  margin: 0;
+  color: #cdb8c8;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.profile-completion-heading > strong {
+  color: #f5a2c5;
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.profile-progress-track {
+  width: 100%;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #514351;
+}
+
+.profile-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #c43d7e, #f17bad);
+  box-shadow: 0 0 12px rgba(232, 90, 155, 0.35);
+  transition: width 0.35s ease;
+}
+
+.profile-completion-card > small {
+  display: block;
+  margin-top: 11px;
+  color: #cdb8c8;
+  font-size: 11px;
+}
+
+/* BUTTON LOADING STATE */
+
+.profile-save-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* SMALL SCREEN SUPPORT */
+
+@media (max-width: 550px) {
+  .profile-completion-card {
+    padding: 19px 17px;
+  }
+
+  .profile-completion-heading h3 {
+    font-size: 15px;
+  }
+
+  .profile-completion-heading p {
+    max-width: 230px;
+  }
+
+  .profile-completion-heading > strong {
+    font-size: 24px;
+  }
+}

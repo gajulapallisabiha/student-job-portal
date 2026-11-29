@@ -4,6 +4,24 @@ import { useNavigate } from "react-router-dom";
 import API_URL, { API_BASE_URL } from "../api";
 import "./profile.css";
 
+const getUniqueSkills = (value) => {
+  const seen = new Set();
+
+  return value
+    .split(",")
+    .map((skill) => skill.trim())
+    .filter((skill) => {
+      if (!skill) return false;
+
+      const key = skill.toLowerCase();
+
+      if (seen.has(key)) return false;
+
+      seen.add(key);
+      return true;
+    });
+};
+
 function Profile() {
   const navigate = useNavigate();
   const token = localStorage.getItem("token");
@@ -22,6 +40,7 @@ function Profile() {
   const [skillsInput, setSkillsInput] = useState("");
   const [resumeFile, setResumeFile] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -65,25 +84,51 @@ function Profile() {
       ...previous,
       [name]: value,
     }));
+
+    setMessage("");
+    setError("");
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    if (saving) return;
+
     setMessage("");
     setError("");
 
+    const name = profile.name.trim();
+    const phone = profile.phone.trim();
+    const phoneDigits = phone.replace(/\D/g, "");
+
+    if (name.length < 2) {
+      setError("Name must contain at least 2 characters.");
+      return;
+    }
+
+    if (!/^[\p{L}\p{M}][\p{L}\p{M}\s.'’-]*$/u.test(name)) {
+      setError("Please enter a valid name using letters only.");
+      return;
+    }
+
+    if (phone && (phoneDigits.length < 7 || phoneDigits.length > 15)) {
+      setError("Please enter a valid phone number with 7 to 15 digits.");
+      return;
+    }
+
+    const uniqueSkills = getUniqueSkills(skillsInput);
+
+    const updatedProfile = {
+      name,
+      phone,
+      location: profile.location.trim(),
+      education: profile.education.trim(),
+      bio: profile.bio.trim(),
+      skills: uniqueSkills,
+    };
+
     try {
-      const updatedProfile = {
-        name: profile.name,
-        phone: profile.phone,
-        location: profile.location,
-        education: profile.education,
-        bio: profile.bio,
-        skills: skillsInput
-          .split(",")
-          .map((skill) => skill.trim())
-          .filter(Boolean),
-      };
+      setSaving(true);
 
       const response = await fetch(`${API_URL}/profile`, {
         method: "PUT",
@@ -105,11 +150,14 @@ function Profile() {
       setMessage("Profile updated successfully!");
     } catch (err) {
       setError(err.message);
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleResumeUpload = async (e) => {
     e.preventDefault();
+
     setMessage("");
     setError("");
 
@@ -118,7 +166,10 @@ function Profile() {
       return;
     }
 
-    if (resumeFile.type !== "application/pdf") {
+    if (
+      resumeFile.type !== "application/pdf" &&
+      !resumeFile.name.toLowerCase().endsWith(".pdf")
+    ) {
       setError("Only PDF files are allowed.");
       return;
     }
@@ -179,24 +230,32 @@ function Profile() {
     .map((word) => word.charAt(0).toUpperCase())
     .join("");
 
-  const skills = skillsInput
-    .split(",")
-    .map((skill) => skill.trim())
-    .filter(Boolean);
+  const skills = getUniqueSkills(skillsInput);
+
+  const completionItems = [
+    Boolean(profile.name?.trim()),
+    Boolean(profile.email?.trim()),
+    Boolean(profile.phone?.trim()),
+    Boolean(profile.location?.trim()),
+    Boolean(profile.education?.trim()),
+    Boolean(profile.bio?.trim()),
+    skills.length > 0,
+    Boolean(profile.resumeUrl),
+  ];
+
+  const completedCount = completionItems.filter(Boolean).length;
+  const completionPercentage = Math.round(
+    (completedCount / completionItems.length) * 100
+  );
 
   return (
     <div className="profile-page">
       <div className="profile-container">
 
-        {/* PROFILE HEADER */}
         <div className="profile-hero">
           <div className="profile-hero-content">
-            <span className="profile-eyebrow">
-              STUDENT ACCOUNT
-            </span>
-
+            <span className="profile-eyebrow">STUDENT ACCOUNT</span>
             <h1>My Profile</h1>
-
             <p>
               Manage your personal details, academic information,
               skills and professional resume.
@@ -212,11 +271,8 @@ function Profile() {
           </button>
         </div>
 
-        {/* PROFILE IDENTITY */}
         <div className="profile-identity-card">
-          <div className="profile-avatar">
-            {initials}
-          </div>
+          <div className="profile-avatar">{initials}</div>
 
           <div className="profile-identity-details">
             <h2>{profile.name || "Your Name"}</h2>
@@ -224,9 +280,7 @@ function Profile() {
 
             <div className="profile-identity-tags">
               <span>Student</span>
-              {profile.education && (
-                <span>{profile.education}</span>
-              )}
+              {profile.education && <span>{profile.education}</span>}
             </div>
           </div>
 
@@ -236,7 +290,39 @@ function Profile() {
           </div>
         </div>
 
-        {/* ALERT MESSAGES */}
+        <div className="profile-completion-card">
+          <div className="profile-completion-heading">
+            <div>
+              <span className="profile-section-label">
+                PROFILE STRENGTH
+              </span>
+              <h3>Profile Completion</h3>
+              <p>
+                Complete your details to build a stronger profile for employers.
+              </p>
+            </div>
+            <strong>{completionPercentage}%</strong>
+          </div>
+
+          <div
+            className="profile-progress-track"
+            role="progressbar"
+            aria-label="Profile completion"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow={completionPercentage}
+          >
+            <div
+              className="profile-progress-fill"
+              style={{ width: `${completionPercentage}%` }}
+            />
+          </div>
+
+          <small>
+            {completedCount} of {completionItems.length} profile sections completed
+          </small>
+        </div>
+
         {message && (
           <div className="profile-alert profile-success">
             <span>✓</span>
@@ -251,9 +337,7 @@ function Profile() {
           </div>
         )}
 
-        {/* PERSONAL INFORMATION FORM */}
         <form onSubmit={handleSubmit}>
-
           <div className="profile-section-heading">
             <div>
               <span className="profile-section-label">
@@ -265,8 +349,6 @@ function Profile() {
           </div>
 
           <div className="profile-grid">
-
-            {/* PERSONAL INFORMATION */}
             <div className="profile-card">
               <div className="profile-card-heading">
                 <div className="profile-card-icon">01</div>
@@ -284,6 +366,7 @@ function Profile() {
                     value={profile.name || ""}
                     onChange={handleChange}
                     placeholder="Enter your full name"
+                    maxLength="60"
                     required
                   />
                 </div>
@@ -302,10 +385,13 @@ function Profile() {
                   <label>Phone Number</label>
                   <input
                     name="phone"
+                    type="tel"
                     value={profile.phone || ""}
                     onChange={handleChange}
                     placeholder="Enter your phone number"
+                    maxLength="20"
                   />
+                  <small>Include your country code if needed.</small>
                 </div>
 
                 <div className="profile-form-group">
@@ -315,12 +401,12 @@ function Profile() {
                     value={profile.location || ""}
                     onChange={handleChange}
                     placeholder="Enter your city or location"
+                    maxLength="100"
                   />
                 </div>
               </div>
             </div>
 
-            {/* EDUCATION */}
             <div className="profile-card">
               <div className="profile-card-heading">
                 <div className="profile-card-icon">02</div>
@@ -337,11 +423,11 @@ function Profile() {
                   value={profile.education || ""}
                   onChange={handleChange}
                   placeholder="Example: B.Sc Computer Science"
+                  maxLength="150"
                 />
               </div>
             </div>
 
-            {/* ABOUT ME */}
             <div className="profile-card">
               <div className="profile-card-heading">
                 <div className="profile-card-icon">03</div>
@@ -359,11 +445,12 @@ function Profile() {
                   onChange={handleChange}
                   placeholder="Write about your interests, experience, career goals and achievements..."
                   rows="5"
+                  maxLength="1000"
                 />
+                <small>{(profile.bio || "").length}/1000 characters</small>
               </div>
             </div>
 
-            {/* SKILLS */}
             <div className="profile-card">
               <div className="profile-card-heading">
                 <div className="profile-card-icon">04</div>
@@ -377,12 +464,16 @@ function Profile() {
                 <label>Your Skills</label>
                 <input
                   value={skillsInput}
-                  onChange={(e) => setSkillsInput(e.target.value)}
+                  onChange={(e) => {
+                    setSkillsInput(e.target.value);
+                    setMessage("");
+                    setError("");
+                  }}
                   placeholder="React, JavaScript, Python, MongoDB"
                 />
-
                 <small>
-                  Separate each skill with a comma.
+                  Separate skills with commas. Duplicate skills are removed
+                  when you save.
                 </small>
               </div>
 
@@ -394,15 +485,12 @@ function Profile() {
 
                   <div className="profile-skill-tags">
                     {skills.map((skill, index) => (
-                      <span key={`${skill}-${index}`}>
-                        {skill}
-                      </span>
+                      <span key={`${skill}-${index}`}>{skill}</span>
                     ))}
                   </div>
                 </div>
               )}
             </div>
-
           </div>
 
           <div className="profile-save-area">
@@ -413,13 +501,14 @@ function Profile() {
             <button
               type="submit"
               className="profile-save-button"
+              disabled={saving}
             >
-              Save Profile <span>→</span>
+              {saving ? "Saving Profile..." : "Save Profile"}
+              {!saving && <span>→</span>}
             </button>
           </div>
         </form>
 
-        {/* RESUME MANAGEMENT */}
         <div className="profile-section-heading resume-section-heading">
           <div>
             <span className="profile-section-label">
@@ -432,9 +521,7 @@ function Profile() {
 
         <div className="profile-card profile-resume-card">
           <div className="profile-resume-top">
-            <div className="profile-resume-icon">
-              PDF
-            </div>
+            <div className="profile-resume-icon">PDF</div>
 
             <div>
               <h3>Your Professional Resume</h3>
@@ -452,9 +539,7 @@ function Profile() {
 
           <form onSubmit={handleResumeUpload}>
             <div className="profile-upload-area">
-              <div className="profile-upload-symbol">
-                ↑
-              </div>
+              <div className="profile-upload-symbol">↑</div>
 
               <div className="profile-upload-text">
                 <h4>Select your resume</h4>
@@ -504,7 +589,6 @@ function Profile() {
             </div>
           )}
         </div>
-
       </div>
     </div>
   );
