@@ -32,15 +32,28 @@ function CompanyApplications() {
     instructions: "",
   });
 
+  // Safely read JSON responses
+  const readResponse = async (response) => {
+    return response.json().catch(() => ({}));
+  };
+
+  // Load applications
   const loadApplications = async (showLoader = true) => {
     try {
-      if (showLoader) setLoading(true);
+      if (showLoader) {
+        setLoading(true);
+      }
+
+      setMessage("");
 
       const token = localStorage.getItem("token");
 
       if (!token) {
-        setMessage("Please login first.");
-        return;
+        throw new Error("Please login first.");
+      }
+
+      if (!jobId) {
+        throw new Error("Job ID is missing.");
       }
 
       const response = await fetch(
@@ -52,19 +65,28 @@ function CompanyApplications() {
         }
       );
 
-      const data = await response.json();
+      const data = await readResponse(response);
 
       if (!response.ok) {
-        throw new Error(data.message || "Failed to load applications");
+        throw new Error(
+          data.message ||
+            `Failed to load applications (${response.status}).`
+        );
       }
 
-      setApplications(data.applications || []);
+      if (!Array.isArray(data.applications)) {
+        throw new Error("Invalid application data received from server.");
+      }
+
+      setApplications(data.applications);
       setMessage("");
     } catch (error) {
-      console.error(error);
-      setMessage(error.message);
+      console.error("LOAD APPLICATIONS ERROR:", error);
+      setMessage(error.message || "Unable to connect to the server.");
     } finally {
-      if (showLoader) setLoading(false);
+      if (showLoader) {
+        setLoading(false);
+      }
     }
   };
 
@@ -72,8 +94,18 @@ function CompanyApplications() {
     loadApplications();
   }, [jobId]);
 
+  // Update application status
   const updateStatus = async (applicationId, status) => {
     const token = localStorage.getItem("token");
+
+    if (!token) {
+      alert("Please login again.");
+      return;
+    }
+
+    if (updatingId || scheduleLoadingId) {
+      return;
+    }
 
     try {
       setUpdatingId(applicationId);
@@ -90,11 +122,10 @@ function CompanyApplications() {
         }
       );
 
-      const data = await response.json();
+      const data = await readResponse(response);
 
       if (!response.ok) {
-        alert(data.message || "Failed to update status");
-        return;
+        throw new Error(data.message || "Failed to update application status.");
       }
 
       if (data.application) {
@@ -109,15 +140,16 @@ function CompanyApplications() {
         await loadApplications(false);
       }
 
-      alert(`Application updated to ${status}`);
+      alert(`Application updated to ${status}.`);
     } catch (error) {
-      console.error(error);
-      alert("Unable to connect to server.");
+      console.error("UPDATE STATUS ERROR:", error);
+      alert(error.message || "Unable to connect to the server.");
     } finally {
       setUpdatingId(null);
     }
   };
 
+  // Open interview form
   const openScheduleForm = (applicationId) => {
     setScheduleFor(applicationId);
     setScheduleMessage("");
@@ -132,6 +164,7 @@ function CompanyApplications() {
     });
   };
 
+  // Handle interview form changes
   const handleInterviewChange = (e) => {
     const { name, value } = e.target;
 
@@ -139,15 +172,32 @@ function CompanyApplications() {
       ...previous,
       [name]: value,
     }));
+
+    setScheduleError("");
   };
 
+  // Schedule interview
   const scheduleInterview = async (e, applicationId) => {
     e.preventDefault();
 
     setScheduleError("");
     setScheduleMessage("");
 
-    if (new Date(interviewData.interviewDate) <= new Date()) {
+    if (scheduleLoadingId || updatingId) {
+      return;
+    }
+
+    const selectedDate = new Date(interviewData.interviewDate);
+
+    if (
+      !interviewData.interviewDate ||
+      Number.isNaN(selectedDate.getTime())
+    ) {
+      setScheduleError("Please select a valid interview date and time.");
+      return;
+    }
+
+    if (selectedDate <= new Date()) {
       setScheduleError("Please select a future interview date and time.");
       return;
     }
@@ -158,6 +208,22 @@ function CompanyApplications() {
     ) {
       setScheduleError("Please provide an online meeting link.");
       return;
+    }
+
+    if (interviewData.interviewMode === "Online") {
+      try {
+        const meetingUrl = new URL(interviewData.meetingLink.trim());
+
+        if (
+          meetingUrl.protocol !== "https:" &&
+          meetingUrl.protocol !== "http:"
+        ) {
+          throw new Error("Invalid meeting link.");
+        }
+      } catch {
+        setScheduleError("Please enter a valid meeting URL.");
+        return;
+      }
     }
 
     if (
@@ -189,34 +255,50 @@ function CompanyApplications() {
           body: JSON.stringify({
             interviewDate: interviewData.interviewDate,
             interviewMode: interviewData.interviewMode,
-            meetingLink: interviewData.meetingLink.trim(),
-            location: interviewData.location.trim(),
+            meetingLink:
+              interviewData.interviewMode === "Online"
+                ? interviewData.meetingLink.trim()
+                : "",
+            location:
+              interviewData.interviewMode === "Offline"
+                ? interviewData.location.trim()
+                : "",
             instructions: interviewData.instructions.trim(),
           }),
         }
       );
 
-      const data = await response.json();
+      const data = await readResponse(response);
 
       if (!response.ok) {
-        setScheduleError(
+        throw new Error(
           data.message || "Failed to schedule interview."
         );
-        return;
       }
 
       setScheduleMessage("Interview scheduled successfully!");
       setScheduleFor(null);
 
+      setInterviewData({
+        interviewDate: "",
+        interviewMode: "Online",
+        meetingLink: "",
+        location: "",
+        instructions: "",
+      });
+
       await loadApplications(false);
     } catch (error) {
       console.error("SCHEDULE INTERVIEW ERROR:", error);
-      setScheduleError("Unable to connect to the server.");
+      setScheduleError(
+        error.message || "Unable to connect to the server."
+      );
     } finally {
       setScheduleLoadingId(null);
     }
   };
 
+  // Status styling
   const getStatusClass = (status) => {
     switch (status) {
       case "Selected":
@@ -232,6 +314,7 @@ function CompanyApplications() {
     }
   };
 
+  // Get current local date and time for the date picker
   const getLocalDateTime = () => {
     const date = new Date();
     date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
@@ -254,6 +337,7 @@ function CompanyApplications() {
     <div className="company-applications-page">
       <div className="company-applications-container">
 
+        {/* HEADER */}
         <div className="applications-header">
           <div>
             <span className="applications-eyebrow">
@@ -268,6 +352,7 @@ function CompanyApplications() {
           </Link>
         </div>
 
+        {/* SUMMARY */}
         <div className="applicant-summary">
           <div className="applicant-summary-card">
             <span>Total Applications</span>
@@ -296,6 +381,7 @@ function CompanyApplications() {
           </div>
         </div>
 
+        {/* MESSAGES */}
         {message && (
           <div className="applications-alert applications-error">
             {message}
@@ -308,6 +394,7 @@ function CompanyApplications() {
           </div>
         )}
 
+        {/* EMPTY STATE */}
         {!message && applications.length === 0 && (
           <div className="applications-empty">
             <div className="applications-empty-icon">▤</div>
@@ -319,6 +406,7 @@ function CompanyApplications() {
           </div>
         )}
 
+        {/* APPLICANTS */}
         <div className="applicants-list">
           {applications.map((application, index) => {
             const status = application.status || "Applied";
@@ -335,6 +423,8 @@ function CompanyApplications() {
 
             return (
               <div className="applicant-card" key={application._id}>
+
+                {/* APPLICANT HEADER */}
                 <div className="applicant-card-header">
                   <div className="applicant-identity">
                     <div className="applicant-avatar">
@@ -346,7 +436,9 @@ function CompanyApplications() {
                         APPLICANT {String(index + 1).padStart(2, "0")}
                       </span>
                       <h2>{studentName}</h2>
-                      <p>{application.student?.email || "Email not available"}</p>
+                      <p>
+                        {application.student?.email || "Email not available"}
+                      </p>
                     </div>
                   </div>
 
@@ -356,6 +448,8 @@ function CompanyApplications() {
                 </div>
 
                 <div className="applicant-card-body">
+
+                  {/* RESUME */}
                   <div className="applicant-section">
                     <h3>Candidate Resume</h3>
 
@@ -375,6 +469,7 @@ function CompanyApplications() {
                     )}
                   </div>
 
+                  {/* COVER LETTER */}
                   <div className="applicant-section">
                     <h3>Cover Letter</h3>
                     <div className="applicant-cover-letter">
@@ -382,6 +477,7 @@ function CompanyApplications() {
                     </div>
                   </div>
 
+                  {/* APPLICATION DATE */}
                   <div className="applicant-meta">
                     <span>Applied On</span>
                     <strong>
@@ -393,6 +489,7 @@ function CompanyApplications() {
                     </strong>
                   </div>
 
+                  {/* APPLICATION HISTORY */}
                   <div className="applicant-section">
                     <h3>Application History</h3>
 
@@ -403,7 +500,10 @@ function CompanyApplications() {
                     ) : (
                       <div className="applicant-history">
                         {history.map((item, historyIndex) => (
-                          <div className="applicant-history-item" key={historyIndex}>
+                          <div
+                            className="applicant-history-item"
+                            key={historyIndex}
+                          >
                             <span className="history-dot"></span>
                             <div>
                               <strong>{item.status}</strong>
@@ -419,6 +519,7 @@ function CompanyApplications() {
                     )}
                   </div>
 
+                  {/* SCHEDULED INTERVIEWS */}
                   {interviews.length > 0 && (
                     <div className="applicant-section">
                       <h3>Scheduled Interviews</h3>
@@ -433,7 +534,9 @@ function CompanyApplications() {
                           </strong>
                           <p>
                             {interview.interviewDate
-                              ? new Date(interview.interviewDate).toLocaleString()
+                              ? new Date(
+                                  interview.interviewDate
+                                ).toLocaleString()
                               : "Date not available"}
                           </p>
                           <span>
@@ -443,8 +546,10 @@ function CompanyApplications() {
                       ))}
                     </div>
                   )}
+
                 </div>
 
+                {/* ACTIONS */}
                 <div className="applicant-actions-section">
                   <h3>Update Application Status</h3>
 
@@ -454,6 +559,7 @@ function CompanyApplications() {
                         key={option}
                         disabled={
                           updatingId === application._id ||
+                          scheduleLoadingId === application._id ||
                           status === option
                         }
                         onClick={() => updateStatus(application._id, option)}
@@ -466,18 +572,21 @@ function CompanyApplications() {
                     ))}
                   </div>
 
+                  {/* SCHEDULE INTERVIEW BUTTON */}
                   <button
                     className="schedule-interview-btn"
                     onClick={() => openScheduleForm(application._id)}
                     disabled={
                       status === "Rejected" ||
-                      scheduleLoadingId === application._id
+                      scheduleLoadingId === application._id ||
+                      updatingId === application._id
                     }
                   >
                     Schedule Interview
                     <span>→</span>
                   </button>
 
+                  {/* INTERVIEW FORM */}
                   {scheduleFor === application._id && (
                     <form
                       className="interview-schedule-form"
@@ -495,6 +604,7 @@ function CompanyApplications() {
                           type="button"
                           className="close-interview-form"
                           onClick={() => setScheduleFor(null)}
+                          disabled={scheduleLoadingId === application._id}
                         >
                           ×
                         </button>
@@ -507,6 +617,7 @@ function CompanyApplications() {
                       )}
 
                       <div className="interview-form-grid">
+
                         <div className="interview-form-field full-width">
                           <label>Interview Date and Time *</label>
                           <input
@@ -569,6 +680,7 @@ function CompanyApplications() {
                             rows="3"
                           />
                         </div>
+
                       </div>
 
                       <div className="interview-form-actions">
@@ -586,12 +698,14 @@ function CompanyApplications() {
                           type="button"
                           className="cancel-interview-btn"
                           onClick={() => setScheduleFor(null)}
+                          disabled={scheduleLoadingId === application._id}
                         >
                           Cancel
                         </button>
                       </div>
                     </form>
                   )}
+
                 </div>
               </div>
             );
