@@ -483,3 +483,34 @@
     padding: 10px;
   }
 }
+.register-password-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.register-password-wrapper input {
+  width: 100%;
+  padding-right: 65px;
+}
+
+.register-password-toggle {
+  position: absolute;
+  right: 12px;
+  border: none;
+  background: transparent;
+  color: #f5a2c5;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.register-password-toggle:hover {
+  color: #ffffff;
+}
+
+.register-password-hint {
+  display: block;
+  margin-top: 6px;
+  color: #d8c3d0;
+  font-size: 12px;
+}

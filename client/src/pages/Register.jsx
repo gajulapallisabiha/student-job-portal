@@ -16,12 +16,17 @@ function Register() {
 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleChange = (e) => {
+    const { name, value } = e.target;
+
     setFormData((prev) => ({
       ...prev,
-      [e.target.name]: e.target.value,
+      [name]: value,
     }));
+
+    setError("");
   };
 
   const handleRoleChange = (role) => {
@@ -29,23 +34,46 @@ function Register() {
       ...prev,
       role,
     }));
+    setError("");
   };
 
   const handleRegister = async (e) => {
     e.preventDefault();
     setError("");
 
-    if (
-      !formData.name.trim() ||
-      !formData.email.trim() ||
-      !formData.password.trim()
-    ) {
+    const name = formData.name.trim();
+    const email = formData.email.trim();
+    const password = formData.password;
+
+    if (!name || !email || !password.trim()) {
       setError("Please fill in all required fields.");
       return;
     }
 
-    if (formData.password.length < 6) {
+    if (name.length < 2) {
+      setError("Full name must contain at least 2 characters.");
+      return;
+    }
+
+    if (/[0-9]/.test(name)) {
+      setError("Full name should not contain numbers.");
+      return;
+    }
+
+    const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+    if (!emailPattern.test(email)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+
+    if (password.length < 6) {
       setError("Password must be at least 6 characters.");
+      return;
+    }
+
+    if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      setError("Password must contain at least one letter and one number.");
       return;
     }
 
@@ -58,19 +86,17 @@ function Register() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          name: formData.name.trim(),
-          email: formData.email.trim(),
-          password: formData.password,
+          name,
+          email,
+          password,
           role: formData.role,
         }),
       });
 
-      const data = await response.json();
-
-      console.log("REGISTER RESPONSE:", data);
+      const data = await response.json().catch(() => ({}));
 
       if (!response.ok) {
-        setError(data.message || "Registration failed.");
+        setError(data.message || "Registration failed. Please try again.");
         return;
       }
 
@@ -84,7 +110,7 @@ function Register() {
 
       alert("Registration successful!");
 
-      if (data.user?.role === "COMPANY") {
+      if (data.user?.role?.toUpperCase() === "COMPANY") {
         navigate("/company-dashboard");
       } else {
         navigate("/jobs");
@@ -100,8 +126,6 @@ function Register() {
   return (
     <div className="register-page">
       <div className="register-layout">
-
-        {/* LEFT SIDE */}
         <div className="register-welcome">
           <div className="register-brand">
             <span className="register-brand-icon">✦</span>
@@ -156,10 +180,8 @@ function Register() {
           </p>
         </div>
 
-        {/* RIGHT SIDE */}
         <div className="register-form-section">
           <div className="register-card">
-
             <div className="register-card-heading">
               <span className="register-top-label">
                 JOIN OUR COMMUNITY
@@ -167,13 +189,11 @@ function Register() {
 
               <h2>Create Account</h2>
 
-              <p>
-                Fill in your details to get started.
-              </p>
+              <p>Fill in your details to get started.</p>
             </div>
 
             {error && (
-              <div className="register-error">
+              <div className="register-error" role="alert">
                 {error}
               </div>
             )}
@@ -207,16 +227,30 @@ function Register() {
 
               <div className="register-form-group">
                 <label>Password</label>
-                <input
-                  type="password"
-                  name="password"
-                  value={formData.password}
-                  onChange={handleChange}
-                  placeholder="Create a password (minimum 6 characters)"
-                  autoComplete="new-password"
-                  minLength="6"
-                  required
-                />
+                <div className="register-password-wrapper">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    name="password"
+                    value={formData.password}
+                    onChange={handleChange}
+                    placeholder="Create a password (minimum 6 characters)"
+                    autoComplete="new-password"
+                    minLength="6"
+                    required
+                  />
+
+                  <button
+                    type="button"
+                    className="register-password-toggle"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                  >
+                    {showPassword ? "Hide" : "Show"}
+                  </button>
+                </div>
+                <small className="register-password-hint">
+                  Use at least 6 characters with letters and numbers.
+                </small>
               </div>
 
               <div className="register-form-group">
@@ -281,7 +315,6 @@ function Register() {
             </div>
           </div>
         </div>
-
       </div>
     </div>
   );
