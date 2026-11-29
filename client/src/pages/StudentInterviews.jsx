@@ -7,41 +7,68 @@ function StudentInterviews() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const token = localStorage.getItem("token");
+  const readResponse = async (response) => {
+    try {
+      return await response.json();
+    } catch {
+      return {};
+    }
+  };
+
+  const fetchInterviews = async () => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      setError("Please log in to view your interviews.");
+      setLoading(false);
+      return;
+    }
+
+    try {
+      setLoading(true);
+      setError("");
+
+      const response = await fetch(
+        `${API_URL}/interviews/my-interviews`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = await readResponse(response);
+
+      if (!response.ok) {
+        throw new Error(data.message || "Unable to load interviews.");
+      }
+
+      if (!Array.isArray(data.interviews)) {
+        throw new Error("Invalid interview data received from server.");
+      }
+
+      setInterviews(data.interviews);
+    } catch (err) {
+      setError(err.message || "Something went wrong while loading interviews.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    const fetchInterviews = async () => {
-      try {
-        const response = await fetch(
-          `${API_URL}/interviews/my-interviews`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-            },
-          }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.message || "Unable to load interviews");
-        }
-
-        setInterviews(data.interviews || []);
-      } catch (err) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchInterviews();
   }, []);
 
   const formatDate = (date) => {
     if (!date) return "Not available";
 
-    return new Date(date).toLocaleString("en-IN", {
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return "Invalid date";
+    }
+
+    return parsedDate.toLocaleString("en-IN", {
       dateStyle: "full",
       timeStyle: "short",
     });
@@ -60,8 +87,39 @@ function StudentInterviews() {
     }
   };
 
+  const getSafeMeetingLink = (link) => {
+    if (!link) return null;
+
+    try {
+      const url = new URL(link);
+
+      if (url.protocol === "https:" || url.protocol === "http:") {
+        return url.href;
+      }
+
+      return null;
+    } catch {
+      return null;
+    }
+  };
+
+  const sortedInterviews = [...interviews].sort((a, b) => {
+    const dateA = new Date(a.interviewDate || 0).getTime();
+    const dateB = new Date(b.interviewDate || 0).getTime();
+
+    const validA = Number.isNaN(dateA) ? 0 : dateA;
+    const validB = Number.isNaN(dateB) ? 0 : dateB;
+
+    return validA - validB;
+  });
+
+  const now = new Date();
+
   const scheduled = interviews.filter(
-    (item) => item.status === "Scheduled"
+    (item) =>
+      item.status === "Scheduled" &&
+      item.interviewDate &&
+      new Date(item.interviewDate) > now
   ).length;
 
   const completed = interviews.filter(
@@ -76,10 +134,23 @@ function StudentInterviews() {
     <div style={styles.page}>
       <div style={styles.container}>
         <div style={styles.header}>
-          <h1 style={styles.heading}>My Interviews</h1>
-          <p style={styles.subtitle}>
-            View your upcoming and previous job interviews.
-          </p>
+          <div>
+            <h1 style={styles.heading}>My Interviews</h1>
+            <p style={styles.subtitle}>
+              View your upcoming and previous job interviews.
+            </p>
+          </div>
+
+          <button
+            style={{
+              ...styles.refreshButton,
+              opacity: loading ? 0.6 : 1,
+            }}
+            onClick={fetchInterviews}
+            disabled={loading}
+          >
+            {loading ? "Refreshing..." : "↻ Refresh"}
+          </button>
         </div>
 
         <div style={styles.statsGrid}>
@@ -110,7 +181,12 @@ function StudentInterviews() {
           {loading ? (
             <p style={styles.message}>Loading your interviews...</p>
           ) : error ? (
-            <p style={styles.error}>{error}</p>
+            <div style={styles.errorCard}>
+              <p>{error}</p>
+              <button style={styles.retryButton} onClick={fetchInterviews}>
+                Try Again
+              </button>
+            </div>
           ) : interviews.length === 0 ? (
             <div style={styles.emptyCard}>
               <h3>No Interviews Yet</h3>
@@ -121,89 +197,110 @@ function StudentInterviews() {
             </div>
           ) : (
             <div style={styles.grid}>
-              {interviews.map((interview, index) => (
-                <div
-                  key={interview._id || index}
-                  style={styles.card}
-                >
-                  <div style={styles.cardHeader}>
-                    <div>
-                      <h3 style={styles.jobTitle}>
-                        {interview.job?.title || "Job Interview"}
-                      </h3>
+              {sortedInterviews.map((interview, index) => {
+                const meetingLink = getSafeMeetingLink(interview.meetingLink);
+                const interviewDate = interview.interviewDate
+                  ? new Date(interview.interviewDate)
+                  : null;
 
-                      <p style={styles.company}>
-                        {interview.job?.company || "Company"}
-                      </p>
+                const isUpcoming =
+                  interview.status === "Scheduled" &&
+                  interviewDate &&
+                  !Number.isNaN(interviewDate.getTime()) &&
+                  interviewDate > now;
+
+                return (
+                  <div
+                    key={interview._id || index}
+                    style={styles.card}
+                  >
+                    <div style={styles.cardHeader}>
+                      <div>
+                        <h3 style={styles.jobTitle}>
+                          {interview.job?.title || "Job Interview"}
+                        </h3>
+
+                        <p style={styles.company}>
+                          {interview.job?.company || "Company"}
+                        </p>
+                      </div>
+
+                      <span
+                        style={{
+                          ...styles.badge,
+                          color: getStatusColor(interview.status),
+                          borderColor: getStatusColor(interview.status),
+                        }}
+                      >
+                        {interview.status || "Unknown"}
+                      </span>
                     </div>
 
-                    <span
-                      style={{
-                        ...styles.badge,
-                        color: getStatusColor(interview.status),
-                        borderColor: getStatusColor(interview.status),
-                      }}
-                    >
-                      {interview.status}
-                    </span>
-                  </div>
+                    {isUpcoming && (
+                      <div style={styles.upcomingLabel}>
+                        Upcoming Interview
+                      </div>
+                    )}
 
-                  <div style={styles.details}>
-                    <p>
-                      <strong>Date & Time:</strong>
-                      <br />
-                      {formatDate(interview.interviewDate)}
-                    </p>
+                    <div style={styles.details}>
+                      <p>
+                        <strong>Date & Time:</strong>
+                        <br />
+                        {formatDate(interview.interviewDate)}
+                      </p>
 
-                    <p>
-                      <strong>Interview Mode:</strong>
-                      <br />
-                      {interview.interviewMode}
-                    </p>
+                      <p>
+                        <strong>Interview Mode:</strong>
+                        <br />
+                        {interview.interviewMode || "Not specified"}
+                      </p>
 
-                    {interview.interviewMode === "Online" &&
-                      interview.meetingLink && (
+                      {interview.interviewMode === "Online" && (
                         <p>
                           <strong>Meeting Link:</strong>
                           <br />
-                          <a
-                            href={interview.meetingLink}
-                            target="_blank"
-                            rel="noreferrer"
-                            style={styles.link}
-                          >
-                            Join Interview
-                          </a>
+                          {meetingLink ? (
+                            <a
+                              href={meetingLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={styles.link}
+                            >
+                              Join Interview ↗
+                            </a>
+                          ) : (
+                            <span>Meeting link unavailable</span>
+                          )}
                         </p>
                       )}
 
-                    {interview.interviewMode === "Offline" &&
-                      interview.location && (
+                      {interview.interviewMode === "Offline" && (
                         <p>
                           <strong>Interview Location:</strong>
                           <br />
-                          {interview.location}
+                          {interview.location || "Location unavailable"}
                         </p>
                       )}
 
-                    {interview.instructions && (
-                      <p>
-                        <strong>Instructions:</strong>
-                        <br />
-                        {interview.instructions}
-                      </p>
-                    )}
+                      {interview.instructions && (
+                        <p>
+                          <strong>Instructions:</strong>
+                          <br />
+                          {interview.instructions}
+                        </p>
+                      )}
 
-                    {interview.scheduledBy && (
-                      <p>
-                        <strong>Scheduled By:</strong>
-                        <br />
-                        {interview.scheduledBy.name || "Company"}
-                      </p>
-                    )}
+                      {interview.scheduledBy && (
+                        <p>
+                          <strong>Scheduled By:</strong>
+                          <br />
+                          {interview.scheduledBy.name || "Company"}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -224,6 +321,11 @@ const styles = {
     margin: "auto",
   },
   header: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: "15px",
     marginBottom: "30px",
   },
   heading: {
@@ -233,6 +335,14 @@ const styles = {
   subtitle: {
     color: "#c8b9c4",
     margin: 0,
+  },
+  refreshButton: {
+    padding: "11px 20px",
+    background: "#443441",
+    border: "1px solid #74546a",
+    color: "#fff5fa",
+    borderRadius: "9px",
+    cursor: "pointer",
   },
   statsGrid: {
     display: "grid",
@@ -286,6 +396,15 @@ const styles = {
     fontSize: "12px",
     whiteSpace: "nowrap",
   },
+  upcomingLabel: {
+    display: "inline-block",
+    padding: "6px 10px",
+    background: "#293b48",
+    color: "#8dcdf2",
+    borderRadius: "6px",
+    fontSize: "12px",
+    marginBottom: "12px",
+  },
   details: {
     color: "#e5dce3",
     fontSize: "14px",
@@ -310,6 +429,21 @@ const styles = {
   },
   error: {
     color: "#ef8585",
+  },
+  errorCard: {
+    background: "#3c303a",
+    border: "1px solid #80536d",
+    borderRadius: "10px",
+    padding: "20px",
+    color: "#ef8585",
+  },
+  retryButton: {
+    padding: "9px 16px",
+    background: "#e85a9b",
+    color: "#fff",
+    border: "none",
+    borderRadius: "7px",
+    cursor: "pointer",
   },
 };
 
