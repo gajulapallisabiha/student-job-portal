@@ -16,23 +16,31 @@ function Login() {
 
   const handleLogin = async (e) => {
     e.preventDefault();
+
+    if (loading) return;
+
     setError("");
 
-    const trimmedEmail = email.trim();
+    const trimmedEmail = email.trim().toLowerCase();
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-    if (!trimmedEmail || !password.trim()) {
+    if (!trimmedEmail || !password) {
       setError("Please enter email and password.");
       return;
     }
 
-    if (!emailPattern.test(trimmedEmail)) {
+    if (trimmedEmail.length > 254 || !emailPattern.test(trimmedEmail)) {
       setError("Please enter a valid email address.");
       return;
     }
 
-    if (password.length < 6) {
-      setError("Password must contain at least 6 characters.");
+    if (password.length < 6 || password.length > 128) {
+      setError("Password must contain between 6 and 128 characters.");
+      return;
+    }
+
+    if (!["STUDENT", "COMPANY"].includes(role)) {
+      setError("Please select a valid account type.");
       return;
     }
 
@@ -63,10 +71,22 @@ function Login() {
         return;
       }
 
+      const userRole = data.user.role?.toUpperCase();
+
+      if (!["STUDENT", "COMPANY", "ADMIN"].includes(userRole)) {
+        setError("Your account has an invalid role. Please contact support.");
+        return;
+      }
+
+      if (userRole !== role) {
+        setError("The selected account type does not match your account.");
+        return;
+      }
+
       localStorage.setItem("token", data.token);
       localStorage.setItem("user", JSON.stringify(data.user));
 
-      if (data.user.role?.toUpperCase() === "COMPANY") {
+      if (userRole === "COMPANY") {
         navigate("/company-dashboard");
       } else {
         navigate("/jobs");
@@ -163,28 +183,33 @@ function Login() {
             </p>
 
             <form onSubmit={handleLogin}>
-              <label>Email Address</label>
+              <label htmlFor="login-email">Email Address</label>
               <div className="login-input-wrap">
                 <span className="login-input-icon">✉</span>
                 <input
+                  id="login-email"
                   type="email"
                   value={email}
                   onChange={handleEmailChange}
                   placeholder="Enter your email"
                   autoComplete="email"
+                  maxLength={254}
                   required
                 />
               </div>
 
-              <label>Password</label>
+              <label htmlFor="login-password">Password</label>
               <div className="login-input-wrap">
                 <span className="login-input-icon">⌑</span>
                 <input
+                  id="login-password"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   onChange={handlePasswordChange}
                   placeholder="Enter your password"
                   autoComplete="current-password"
+                  minLength={6}
+                  maxLength={128}
                   required
                 />
                 <button
@@ -205,6 +230,7 @@ function Login() {
                   className={`login-role-option ${
                     role === "STUDENT" ? "active" : ""
                   }`}
+                  aria-pressed={role === "STUDENT"}
                   onClick={() => {
                     setRole("STUDENT");
                     setError("");
@@ -219,6 +245,7 @@ function Login() {
                   className={`login-role-option ${
                     role === "COMPANY" ? "active" : ""
                   }`}
+                  aria-pressed={role === "COMPANY"}
                   onClick={() => {
                     setRole("COMPANY");
                     setError("");
