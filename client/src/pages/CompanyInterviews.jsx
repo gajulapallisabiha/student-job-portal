@@ -6,10 +6,9 @@ function CompanyInterviews() {
   const [interviews, setInterviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [messageType, setMessageType] = useState("error");
   const [editingInterview, setEditingInterview] = useState(null);
   const [saving, setSaving] = useState(false);
-
-  const token = localStorage.getItem("token");
 
   const [formData, setFormData] = useState({
     interviewDate: "",
@@ -20,7 +19,28 @@ function CompanyInterviews() {
     status: "Scheduled",
   });
 
+  const readResponse = async (response) => {
+    try {
+      return await response.json();
+    } catch {
+      return {};
+    }
+  };
+
+  const showMessage = (text, type = "error") => {
+    setMessage(text);
+    setMessageType(type);
+  };
+
   const fetchInterviews = async () => {
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      showMessage("Please log in to view interviews.");
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
 
@@ -33,15 +53,19 @@ function CompanyInterviews() {
         }
       );
 
-      const data = await response.json();
+      const data = await readResponse(response);
 
       if (!response.ok) {
-        throw new Error(data.message || "Failed to fetch interviews");
+        throw new Error(data.message || "Failed to fetch interviews.");
       }
 
-      setInterviews(data.interviews || []);
+      if (!Array.isArray(data.interviews)) {
+        throw new Error("Invalid interview data received from server.");
+      }
+
+      setInterviews(data.interviews);
     } catch (error) {
-      setMessage(error.message);
+      showMessage(error.message || "Unable to load interviews.");
     } finally {
       setLoading(false);
     }
@@ -51,12 +75,27 @@ function CompanyInterviews() {
     fetchInterviews();
   }, []);
 
-  const getInterview = (item) => item.interview || item;
+  const getInterview = (item) => item?.interview || item || {};
 
   const getApplicationId = (item) =>
-    item.applicationId || item.application?._id;
+    item?.applicationId || item?.application?._id;
 
   const getInterviewId = (item) => getInterview(item)._id;
+
+  // Convert UTC date into local datetime-local input format.
+  const toLocalDateTime = (date) => {
+    if (!date) return "";
+
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) return "";
+
+    const offset = parsedDate.getTimezoneOffset();
+
+    return new Date(parsedDate.getTime() - offset * 60000)
+      .toISOString()
+      .slice(0, 16);
+  };
 
   const openEditForm = (item) => {
     const interview = getInterview(item);
@@ -64,9 +103,7 @@ function CompanyInterviews() {
     setEditingInterview(item);
 
     setFormData({
-      interviewDate: interview.interviewDate
-        ? new Date(interview.interviewDate).toISOString().slice(0, 16)
-        : "",
+      interviewDate: toLocalDateTime(interview.interviewDate),
       interviewMode: interview.interviewMode || "Online",
       meetingLink: interview.meetingLink || "",
       location: interview.location || "",
@@ -77,44 +114,92 @@ function CompanyInterviews() {
     setMessage("");
   };
 
+  const closeEditForm = () => {
+    if (saving) return;
+
+    setEditingInterview(null);
+    setMessage("");
+  };
+
   const handleChange = (e) => {
-    setFormData({
-      ...formData,
-      [e.target.name]: e.target.value,
-    });
+    const { name, value } = e.target;
+
+    setFormData((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
   };
 
   const handleUpdate = async (e) => {
     e.preventDefault();
 
+    if (saving) return;
+
+    const token = localStorage.getItem("token");
     const applicationId = getApplicationId(editingInterview);
     const interviewId = getInterviewId(editingInterview);
 
+    if (!token) {
+      showMessage("Your session has expired. Please log in again.");
+      return;
+    }
+
     if (!applicationId || !interviewId) {
-      setMessage("Interview or application ID is missing.");
+      showMessage("Interview or application ID is missing.");
       return;
     }
 
     if (!formData.interviewDate) {
-      setMessage("Please select an interview date and time.");
+      showMessage("Please select an interview date and time.");
       return;
     }
 
-    if (
-      formData.interviewMode === "Online" &&
-      !formData.meetingLink.trim()
-    ) {
-      setMessage("Please provide the online meeting link.");
+    const selectedDate = new Date(formData.interviewDate);
+
+    if (Number.isNaN(selectedDate.getTime())) {
+      showMessage("Please select a valid interview date.");
       return;
     }
 
-    if (
-      formData.interviewMode === "Offline" &&
-      !formData.location.trim()
-    ) {
-      setMessage("Please provide the interview location.");
+    if (selectedDate <= new Date()) {
+      showMessage("Interview date and time must be in the future.");
       return;
     }
+
+    let meetingLink = formData.meetingLink.trim();
+    let location = formData.location.trim();
+
+    if (formData.interviewMode === "Online") {
+      if (!meetingLink) {
+        showMessage("Please provide the online meeting link.");
+        return;
+      }
+
+      try {
+        const parsedUrl = new URL(meetingLink);
+
+        if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+          throw new Error();
+        }
+      } catch {
+        showMessage("Please enter a valid meeting URL starting with https://");
+        return;
+      }
+    }
+
+    if (formData.interviewMode === "Offline" && !location) {
+      showMessage("Please provide the interview location.");
+      return;
+    }
+
+    const updatedData = {
+      interviewDate: selectedDate.toISOString(),
+      interviewMode: formData.interviewMode,
+      meetingLink: formData.interviewMode === "Online" ? meetingLink : "",
+      location: formData.interviewMode === "Offline" ? location : "",
+      instructions: formData.instructions.trim(),
+      status: formData.status,
+    };
 
     try {
       setSaving(true);
@@ -128,22 +213,26 @@ function CompanyInterviews() {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify(formData),
+          body: JSON.stringify(updatedData),
         }
       );
 
-      const data = await response.json();
+      const data = await readResponse(response);
 
       if (!response.ok) {
-        throw new Error(data.message || "Failed to update interview");
+        throw new Error(data.message || "Failed to update interview.");
       }
 
-      setMessage("Interview updated successfully!");
       setEditingInterview(null);
 
       await fetchInterviews();
+
+      showMessage(
+        data.message || "Interview updated successfully!",
+        "success"
+      );
     } catch (error) {
-      setMessage(error.message);
+      showMessage(error.message || "Unable to update interview.");
     } finally {
       setSaving(false);
     }
@@ -165,7 +254,13 @@ function CompanyInterviews() {
   const formatDate = (date) => {
     if (!date) return "Not available";
 
-    return new Date(date).toLocaleString("en-IN", {
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return "Invalid date";
+    }
+
+    return parsedDate.toLocaleString("en-IN", {
       dateStyle: "medium",
       timeStyle: "short",
     });
@@ -194,13 +289,28 @@ function CompanyInterviews() {
             </p>
           </div>
 
-          <button style={styles.refreshButton} onClick={fetchInterviews}>
-            ↻ Refresh
+          <button
+            style={{
+              ...styles.refreshButton,
+              opacity: loading ? 0.6 : 1,
+            }}
+            onClick={fetchInterviews}
+            disabled={loading}
+          >
+            {loading ? "Refreshing..." : "↻ Refresh"}
           </button>
         </div>
 
         {message && (
-          <div style={styles.message}>
+          <div
+            role="alert"
+            style={{
+              ...styles.message,
+              color: messageType === "success" ? "#65d6a0" : "#f5a2c5",
+              borderColor:
+                messageType === "success" ? "#438b68" : "#80536d",
+            }}
+          >
             {message}
           </div>
         )}
@@ -268,7 +378,7 @@ function CompanyInterviews() {
                           borderColor: getStatusColor(interview.status),
                         }}
                       >
-                        {interview.status}
+                        {interview.status || "Unknown"}
                       </span>
                     </div>
 
@@ -290,7 +400,7 @@ function CompanyInterviews() {
 
                       <p>
                         <strong>Mode:</strong>{" "}
-                        {interview.interviewMode}
+                        {interview.interviewMode || "Not specified"}
                       </p>
 
                       {interview.interviewMode === "Online" &&
@@ -300,7 +410,7 @@ function CompanyInterviews() {
                             <a
                               href={interview.meetingLink}
                               target="_blank"
-                              rel="noreferrer"
+                              rel="noopener noreferrer"
                               style={styles.link}
                             >
                               Join Meeting
@@ -342,21 +452,32 @@ function CompanyInterviews() {
 
         {editingInterview && (
           <div style={styles.modalOverlay}>
-            <div style={styles.modal}>
+            <div
+              style={styles.modal}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-interview-title"
+            >
               <div style={styles.modalHeader}>
-                <h2>Update Interview</h2>
+                <h2 id="edit-interview-title">Update Interview</h2>
 
                 <button
+                  type="button"
                   style={styles.closeButton}
-                  onClick={() => setEditingInterview(null)}
+                  onClick={closeEditForm}
+                  disabled={saving}
+                  aria-label="Close"
                 >
                   ×
                 </button>
               </div>
 
               <form onSubmit={handleUpdate}>
-                <label style={styles.label}>Interview Date & Time</label>
+                <label style={styles.label} htmlFor="interviewDate">
+                  Interview Date & Time
+                </label>
                 <input
+                  id="interviewDate"
                   type="datetime-local"
                   name="interviewDate"
                   value={formData.interviewDate}
@@ -365,8 +486,11 @@ function CompanyInterviews() {
                   style={styles.input}
                 />
 
-                <label style={styles.label}>Interview Mode</label>
+                <label style={styles.label} htmlFor="interviewMode">
+                  Interview Mode
+                </label>
                 <select
+                  id="interviewMode"
                   name="interviewMode"
                   value={formData.interviewMode}
                   onChange={handleChange}
@@ -378,8 +502,11 @@ function CompanyInterviews() {
 
                 {formData.interviewMode === "Online" ? (
                   <>
-                    <label style={styles.label}>Meeting Link</label>
+                    <label style={styles.label} htmlFor="meetingLink">
+                      Meeting Link
+                    </label>
                     <input
+                      id="meetingLink"
                       type="url"
                       name="meetingLink"
                       value={formData.meetingLink}
@@ -391,8 +518,11 @@ function CompanyInterviews() {
                   </>
                 ) : (
                   <>
-                    <label style={styles.label}>Interview Location</label>
+                    <label style={styles.label} htmlFor="location">
+                      Interview Location
+                    </label>
                     <input
+                      id="location"
                       type="text"
                       name="location"
                       value={formData.location}
@@ -404,8 +534,11 @@ function CompanyInterviews() {
                   </>
                 )}
 
-                <label style={styles.label}>Instructions</label>
+                <label style={styles.label} htmlFor="instructions">
+                  Instructions
+                </label>
                 <textarea
+                  id="instructions"
                   name="instructions"
                   value={formData.instructions}
                   onChange={handleChange}
@@ -414,8 +547,11 @@ function CompanyInterviews() {
                   style={styles.input}
                 />
 
-                <label style={styles.label}>Interview Status</label>
+                <label style={styles.label} htmlFor="status">
+                  Interview Status
+                </label>
                 <select
+                  id="status"
                   name="status"
                   value={formData.status}
                   onChange={handleChange}
@@ -430,14 +566,18 @@ function CompanyInterviews() {
                   <button
                     type="button"
                     style={styles.cancelButton}
-                    onClick={() => setEditingInterview(null)}
+                    onClick={closeEditForm}
+                    disabled={saving}
                   >
                     Close
                   </button>
 
                   <button
                     type="submit"
-                    style={styles.saveButton}
+                    style={{
+                      ...styles.saveButton,
+                      opacity: saving ? 0.6 : 1,
+                    }}
                     disabled={saving}
                   >
                     {saving ? "Saving..." : "Save Changes"}
@@ -494,7 +634,6 @@ const styles = {
     border: "1px solid #80536d",
     borderRadius: "8px",
     marginBottom: "20px",
-    color: "#f5a2c5",
   },
   statsGrid: {
     display: "grid",
