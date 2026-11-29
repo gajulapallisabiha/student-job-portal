@@ -14,6 +14,7 @@ const Jobs = () => {
   const [search, setSearch] = useState("");
   const [location, setLocation] = useState("");
   const [jobType, setJobType] = useState("");
+  const [skillFilter, setSkillFilter] = useState("");
   const [sort, setSort] = useState("newest");
 
   const token = localStorage.getItem("token");
@@ -118,34 +119,70 @@ const Jobs = () => {
 
   const filteredJobs = jobs
     .filter((job) => {
-      const searchText = search.toLowerCase();
+      const searchText = search.trim().toLowerCase();
+      const locationText = location.trim().toLowerCase();
+      const skillText = skillFilter.trim().toLowerCase();
+
+      const jobSkills = Array.isArray(job.skills) ? job.skills : [];
+
+      const searchableContent = [
+        job.title,
+        job.company,
+        job.description,
+        job.eligibility,
+        ...jobSkills,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
 
       const matchesSearch =
-        job.title?.toLowerCase().includes(searchText) ||
-        job.company?.toLowerCase().includes(searchText) ||
-        job.description?.toLowerCase().includes(searchText) ||
-        (job.skills || []).some((skill) =>
-          skill.toLowerCase().includes(searchText)
+        !searchText || searchableContent.includes(searchText);
+
+      const matchesLocation =
+        !locationText ||
+        job.location?.toLowerCase().includes(locationText);
+
+      const matchesType =
+        !jobType ||
+        job.type?.toLowerCase() === jobType.toLowerCase();
+
+      const matchesSkill =
+        !skillText ||
+        jobSkills.some((skill) =>
+          skill.toLowerCase().includes(skillText)
         );
 
-      const matchesLocation = location
-        ? job.location?.toLowerCase().includes(location.toLowerCase())
-        : true;
-
-      const matchesType = jobType
-        ? job.type === jobType
-        : true;
-
-      return matchesSearch && matchesLocation && matchesType;
+      return (
+        matchesSearch &&
+        matchesLocation &&
+        matchesType &&
+        matchesSkill
+      );
     })
     .sort((a, b) => {
-      const dateA = new Date(a.createdAt);
-      const dateB = new Date(b.createdAt);
+      const dateA = new Date(a.createdAt || 0).getTime();
+      const dateB = new Date(b.createdAt || 0).getTime();
 
       return sort === "newest"
         ? dateB - dateA
         : dateA - dateB;
     });
+
+  const activeFilterCount = [
+    search.trim(),
+    location.trim(),
+    jobType,
+    skillFilter.trim(),
+  ].filter(Boolean).length;
+
+  const clearFilters = () => {
+    setSearch("");
+    setLocation("");
+    setJobType("");
+    setSkillFilter("");
+    setSort("newest");
+  };
 
   const inputStyle = {
     width: "100%",
@@ -196,6 +233,7 @@ const Jobs = () => {
 
         {message && (
           <div
+            role="status"
             style={{
               background: "#493142",
               color: "#ffd5e7",
@@ -224,6 +262,7 @@ const Jobs = () => {
             placeholder="Search title, company or skills"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            aria-label="Search jobs"
           />
 
           <input
@@ -231,12 +270,22 @@ const Jobs = () => {
             placeholder="Filter by location"
             value={location}
             onChange={(e) => setLocation(e.target.value)}
+            aria-label="Filter by location"
+          />
+
+          <input
+            style={inputStyle}
+            placeholder="Filter by skill"
+            value={skillFilter}
+            onChange={(e) => setSkillFilter(e.target.value)}
+            aria-label="Filter by skill"
           />
 
           <select
             style={inputStyle}
             value={jobType}
             onChange={(e) => setJobType(e.target.value)}
+            aria-label="Filter by job type"
           >
             <option value="">All Job Types</option>
             <option value="Internship">Internship</option>
@@ -248,6 +297,7 @@ const Jobs = () => {
             style={inputStyle}
             value={sort}
             onChange={(e) => setSort(e.target.value)}
+            aria-label="Sort jobs"
           >
             <option value="newest">Newest First</option>
             <option value="oldest">Oldest First</option>
@@ -264,19 +314,22 @@ const Jobs = () => {
             marginBottom: "20px",
           }}
         >
-          <h3>{filteredJobs.length} Jobs Found</h3>
+          <div>
+            <h3 style={{ marginBottom: "5px" }}>
+              {filteredJobs.length} Jobs Found
+            </h3>
+            <small style={{ color: "#d8c3d0" }}>
+              {activeFilterCount} active filter
+              {activeFilterCount === 1 ? "" : "s"}
+            </small>
+          </div>
 
           <button
             style={{
               ...buttonStyle,
               background: "#493142",
             }}
-            onClick={() => {
-              setSearch("");
-              setLocation("");
-              setJobType("");
-              setSort("newest");
-            }}
+            onClick={clearFilters}
           >
             Clear Filters
           </button>
@@ -295,6 +348,10 @@ const Jobs = () => {
             <p style={{ color: "#d8c3d0" }}>
               Try changing your search or filters.
             </p>
+
+            <button style={buttonStyle} onClick={clearFilters}>
+              Reset Search
+            </button>
           </div>
         ) : (
           <div
@@ -329,9 +386,16 @@ const Jobs = () => {
                     }}
                   >
                     <div>
-                      <h2 style={{ color: "#f5a2c5", fontSize: "21px", margin: "0 0 7px" }}>
+                      <h2
+                        style={{
+                          color: "#f5a2c5",
+                          fontSize: "21px",
+                          margin: "0 0 7px",
+                        }}
+                      >
                         {job.title}
                       </h2>
+
                       <p style={{ margin: 0, color: "#e5d3de" }}>
                         {job.company}
                       </p>
@@ -373,7 +437,14 @@ const Jobs = () => {
                     </p>
                   )}
 
-                  <p style={{ color: "#d8c3d0", fontSize: "14px", lineHeight: "1.6", flex: 1 }}>
+                  <p
+                    style={{
+                      color: "#d8c3d0",
+                      fontSize: "14px",
+                      lineHeight: "1.6",
+                      flex: 1,
+                    }}
+                  >
                     {job.description?.length > 160
                       ? `${job.description.substring(0, 160)}...`
                       : job.description}
