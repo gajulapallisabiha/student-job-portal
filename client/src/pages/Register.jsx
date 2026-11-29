@@ -39,10 +39,13 @@ function Register() {
 
   const handleRegister = async (e) => {
     e.preventDefault();
+
+    if (loading) return;
+
     setError("");
 
     const name = formData.name.trim();
-    const email = formData.email.trim();
+    const email = formData.email.trim().toLowerCase();
     const password = formData.password;
 
     if (!name || !email || !password.trim()) {
@@ -55,8 +58,8 @@ function Register() {
       return;
     }
 
-    if (/[0-9]/.test(name)) {
-      setError("Full name should not contain numbers.");
+    if (!/^[\p{L}\p{M}]+(?:[ '-][\p{L}\p{M}]+)*$/u.test(name)) {
+      setError("Please enter a valid name without numbers or special characters.");
       return;
     }
 
@@ -67,13 +70,23 @@ function Register() {
       return;
     }
 
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters.");
+    if (password.length < 6 || password.length > 128) {
+      setError("Password must contain between 6 and 128 characters.");
+      return;
+    }
+
+    if (password !== password.trim()) {
+      setError("Password cannot begin or end with spaces.");
       return;
     }
 
     if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
       setError("Password must contain at least one letter and one number.");
+      return;
+    }
+
+    if (!["STUDENT", "COMPANY"].includes(formData.role)) {
+      setError("Please select a valid account type.");
       return;
     }
 
@@ -133,9 +146,7 @@ function Register() {
           </div>
 
           <div className="register-welcome-content">
-            <span className="register-eyebrow">
-              START YOUR JOURNEY
-            </span>
+            <span className="register-eyebrow">START YOUR JOURNEY</span>
 
             <h1>
               Your next
@@ -183,12 +194,8 @@ function Register() {
         <div className="register-form-section">
           <div className="register-card">
             <div className="register-card-heading">
-              <span className="register-top-label">
-                JOIN OUR COMMUNITY
-              </span>
-
+              <span className="register-top-label">JOIN OUR COMMUNITY</span>
               <h2>Create Account</h2>
-
               <p>Fill in your details to get started.</p>
             </div>
 
@@ -200,42 +207,48 @@ function Register() {
 
             <form onSubmit={handleRegister}>
               <div className="register-form-group">
-                <label>Full Name</label>
+                <label htmlFor="register-name">Full Name</label>
                 <input
+                  id="register-name"
                   type="text"
                   name="name"
                   value={formData.name}
                   onChange={handleChange}
                   placeholder="Enter your full name"
                   autoComplete="name"
+                  maxLength={80}
                   required
                 />
               </div>
 
               <div className="register-form-group">
-                <label>Email Address</label>
+                <label htmlFor="register-email">Email Address</label>
                 <input
+                  id="register-email"
                   type="email"
                   name="email"
                   value={formData.email}
                   onChange={handleChange}
                   placeholder="Enter your email"
                   autoComplete="email"
+                  maxLength={254}
                   required
                 />
               </div>
 
               <div className="register-form-group">
-                <label>Password</label>
+                <label htmlFor="register-password">Password</label>
                 <div className="register-password-wrapper">
                   <input
+                    id="register-password"
                     type={showPassword ? "text" : "password"}
                     name="password"
                     value={formData.password}
                     onChange={handleChange}
                     placeholder="Create a password (minimum 6 characters)"
                     autoComplete="new-password"
-                    minLength="6"
+                    minLength={6}
+                    maxLength={128}
                     required
                   />
 
@@ -248,6 +261,7 @@ function Register() {
                     {showPassword ? "Hide" : "Show"}
                   </button>
                 </div>
+
                 <small className="register-password-hint">
                   Use at least 6 characters with letters and numbers.
                 </small>
