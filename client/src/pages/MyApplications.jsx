@@ -8,6 +8,12 @@ function MyApplications() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Search and filter states
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [sortOrder, setSortOrder] = useState("newest");
+
+  // Fetch applications
   useEffect(() => {
     const fetchApplications = async () => {
       try {
@@ -46,6 +52,7 @@ function MyApplications() {
     fetchApplications();
   }, []);
 
+  // Status colors
   const getStatusColor = (status) => {
     switch (status) {
       case "Selected":
@@ -61,6 +68,7 @@ function MyApplications() {
     }
   };
 
+  // Status messages
   const getStatusMessage = (status) => {
     switch (status) {
       case "Selected":
@@ -76,6 +84,7 @@ function MyApplications() {
     }
   };
 
+  // Application timeline
   const getTimeline = (application) => {
     if (
       application.statusHistory &&
@@ -100,6 +109,7 @@ function MyApplications() {
     ];
   };
 
+  // Notifications
   const notifications = applications
     .flatMap((application) =>
       (application.statusHistory || [])
@@ -117,20 +127,72 @@ function MyApplications() {
         new Date(a.changedAt || 0)
     );
 
+  // Search, filter and sort applications
+  const filteredApplications = applications
+    .filter((application) => {
+      const title =
+        application.job?.title || application.jobTitle || "";
+
+      const company =
+        application.job?.company || application.company || "";
+
+      const location = application.job?.location || "";
+
+      const searchMatch = `${title} ${company} ${location}`
+        .toLowerCase()
+        .includes(searchTerm.toLowerCase());
+
+      const statusMatch =
+        statusFilter === "All" ||
+        (application.status || "Applied") === statusFilter;
+
+      return searchMatch && statusMatch;
+    })
+    .sort((a, b) => {
+      const dateA = new Date(
+        a.appliedDate || a.createdAt || 0
+      ).getTime();
+
+      const dateB = new Date(
+        b.appliedDate || b.createdAt || 0
+      ).getTime();
+
+      return sortOrder === "newest"
+        ? dateB - dateA
+        : dateA - dateB;
+    });
+
+  // Format dates
   const formatDate = (date) => {
     if (!date) return "Date not available";
 
-    return new Date(date).toLocaleString();
+    const parsedDate = new Date(date);
+
+    if (Number.isNaN(parsedDate.getTime())) {
+      return "Date not available";
+    }
+
+    return parsedDate.toLocaleString();
+  };
+
+  // Clear filters
+  const clearFilters = () => {
+    setSearchTerm("");
+    setStatusFilter("All");
+    setSortOrder("newest");
   };
 
   return (
     <div style={styles.page}>
       <div style={styles.container}>
 
+        {/* HEADER */}
         <div style={styles.header}>
           <div>
             <p style={styles.eyebrow}>STUDENT DASHBOARD</p>
+
             <h1 style={styles.heading}>My Applications</h1>
+
             <p style={styles.subtitle}>
               Track your job applications and stay updated on your progress.
             </p>
@@ -141,12 +203,14 @@ function MyApplications() {
           </Link>
         </div>
 
+        {/* LOADING */}
         {loading && (
           <div style={styles.message}>
             Loading your applications...
           </div>
         )}
 
+        {/* ERROR */}
         {error && (
           <div style={styles.error}>
             {error}
@@ -155,18 +219,25 @@ function MyApplications() {
 
         {!loading && !error && (
           <>
-            {/* APPLICATION SUMMARY */}
 
+            {/* APPLICATION SUMMARY */}
             <div style={styles.summaryGrid}>
+
               <div style={styles.summaryCard}>
-                <span style={styles.summaryLabel}>Total Applications</span>
+                <span style={styles.summaryLabel}>
+                  Total Applications
+                </span>
+
                 <strong style={styles.summaryNumber}>
                   {applications.length}
                 </strong>
               </div>
 
               <div style={styles.summaryCard}>
-                <span style={styles.summaryLabel}>Under Review</span>
+                <span style={styles.summaryLabel}>
+                  Under Review
+                </span>
+
                 <strong style={styles.summaryNumber}>
                   {applications.filter(
                     (app) => app.status === "Under Review"
@@ -175,7 +246,10 @@ function MyApplications() {
               </div>
 
               <div style={styles.summaryCard}>
-                <span style={styles.summaryLabel}>Shortlisted</span>
+                <span style={styles.summaryLabel}>
+                  Shortlisted
+                </span>
+
                 <strong style={styles.summaryNumber}>
                   {applications.filter(
                     (app) => app.status === "Shortlisted"
@@ -184,23 +258,28 @@ function MyApplications() {
               </div>
 
               <div style={styles.summaryCard}>
-                <span style={styles.summaryLabel}>Selected</span>
+                <span style={styles.summaryLabel}>
+                  Selected
+                </span>
+
                 <strong style={styles.summaryNumber}>
                   {applications.filter(
                     (app) => app.status === "Selected"
                   ).length}
                 </strong>
               </div>
+
             </div>
 
             {/* APPLICATION NOTIFICATIONS */}
-
             <div style={styles.notificationBox}>
+
               <div style={styles.sectionHeader}>
                 <div>
                   <h2 style={styles.sectionHeading}>
                     Application Notifications
                   </h2>
+
                   <p style={styles.subtitle}>
                     Recent updates from companies.
                   </p>
@@ -224,14 +303,18 @@ function MyApplications() {
                     <div
                       style={{
                         ...styles.notificationDot,
-                        background: getStatusColor(notification.status),
+                        background: getStatusColor(
+                          notification.status
+                        ),
                       }}
                     />
 
                     <div style={{ flex: 1 }}>
                       <strong
                         style={{
-                          color: getStatusColor(notification.status),
+                          color: getStatusColor(
+                            notification.status
+                          ),
                         }}
                       >
                         {getStatusMessage(notification.status)}
@@ -248,13 +331,79 @@ function MyApplications() {
                   </div>
                 ))
               )}
+
+            </div>
+
+            {/* SEARCH AND FILTERS */}
+            <div style={styles.filterBox}>
+
+              <div style={styles.sectionHeader}>
+                <div>
+                  <h2 style={styles.sectionHeading}>
+                    Find Your Applications
+                  </h2>
+
+                  <p style={styles.subtitle}>
+                    Search and organize your submitted applications.
+                  </p>
+                </div>
+              </div>
+
+              <div style={styles.filterGrid}>
+
+                <input
+                  type="text"
+                  placeholder="Search job title, company or location..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  style={styles.searchInput}
+                />
+
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  style={styles.filterSelect}
+                >
+                  <option value="All">All Statuses</option>
+                  <option value="Applied">Applied</option>
+                  <option value="Under Review">Under Review</option>
+                  <option value="Shortlisted">Shortlisted</option>
+                  <option value="Selected">Selected</option>
+                  <option value="Rejected">Rejected</option>
+                </select>
+
+                <select
+                  value={sortOrder}
+                  onChange={(e) => setSortOrder(e.target.value)}
+                  style={styles.filterSelect}
+                >
+                  <option value="newest">Newest First</option>
+                  <option value="oldest">Oldest First</option>
+                </select>
+
+              </div>
+
+              <div style={styles.filterFooter}>
+                <p style={styles.filterResult}>
+                  Showing {filteredApplications.length} of{" "}
+                  {applications.length} applications
+                </p>
+
+                <button
+                  onClick={clearFilters}
+                  style={styles.clearButton}
+                >
+                  Clear Filters
+                </button>
+              </div>
+
             </div>
 
             {/* APPLICATION LIST */}
-
             {applications.length === 0 ? (
               <div style={styles.empty}>
                 <h2>No Applications Yet</h2>
+
                 <p style={styles.subtitle}>
                   You haven't applied for any jobs yet.
                 </p>
@@ -263,21 +412,41 @@ function MyApplications() {
                   Browse Jobs
                 </Link>
               </div>
+            ) : filteredApplications.length === 0 ? (
+              <div style={styles.empty}>
+                <h2>No Matching Applications</h2>
+
+                <p style={styles.subtitle}>
+                  Try changing your search or status filter.
+                </p>
+
+                <button
+                  style={styles.primaryButton}
+                  onClick={clearFilters}
+                >
+                  Clear Filters
+                </button>
+              </div>
             ) : (
               <div>
+
                 <h2 style={styles.listHeading}>
                   Your Submitted Applications
                 </h2>
 
-                {applications.map((application) => {
+                {filteredApplications.map((application) => {
                   const timeline = getTimeline(application);
-                  const currentStatus = application.status || "Applied";
+
+                  const currentStatus =
+                    application.status || "Applied";
 
                   return (
                     <div
                       key={application._id}
                       style={styles.card}
                     >
+
+                      {/* CARD HEADER */}
                       <div style={styles.cardHeader}>
                         <div>
                           <h2 style={styles.jobTitle}>
@@ -304,36 +473,49 @@ function MyApplications() {
                         </span>
                       </div>
 
+                      {/* APPLICATION DETAILS */}
                       <div style={styles.detailsGrid}>
+
                         <div>
-                          <span style={styles.detailLabel}>Location</span>
+                          <span style={styles.detailLabel}>
+                            Location
+                          </span>
+
                           <p style={styles.detailValue}>
-                            {application.job?.location || "Not specified"}
+                            {application.job?.location ||
+                              "Not specified"}
                           </p>
                         </div>
 
                         <div>
-                          <span style={styles.detailLabel}>Job Type</span>
+                          <span style={styles.detailLabel}>
+                            Job Type
+                          </span>
+
                           <p style={styles.detailValue}>
-                            {application.job?.type || "Not specified"}
+                            {application.job?.type ||
+                              "Not specified"}
                           </p>
                         </div>
 
                         <div>
-                          <span style={styles.detailLabel}>Applied On</span>
+                          <span style={styles.detailLabel}>
+                            Applied On
+                          </span>
+
                           <p style={styles.detailValue}>
-                            {new Date(
+                            {formatDate(
                               application.appliedDate ||
-                                application.createdAt
-                            ).toLocaleDateString()}
+                              application.createdAt
+                            )}
                           </p>
                         </div>
+
                       </div>
 
                       <div style={styles.divider} />
 
                       {/* APPLICATION TIMELINE */}
-
                       <h3 style={styles.sectionTitle}>
                         Application Progress
                       </h3>
@@ -348,7 +530,9 @@ function MyApplications() {
                               style={{
                                 ...styles.timelineDot,
                                 background: getStatusColor(item.status),
-                                boxShadow: `0 0 12px ${getStatusColor(item.status)}55`,
+                                boxShadow: `0 0 12px ${getStatusColor(
+                                  item.status
+                                )}55`,
                               }}
                             />
 
@@ -377,18 +561,25 @@ function MyApplications() {
 
                       <div style={styles.divider} />
 
-                      <h3 style={styles.sectionTitle}>Cover Letter</h3>
+                      {/* COVER LETTER */}
+                      <h3 style={styles.sectionTitle}>
+                        Cover Letter
+                      </h3>
 
                       <p style={styles.coverLetter}>
                         {application.coverLetter || "Not provided"}
                       </p>
+
                     </div>
                   );
                 })}
+
               </div>
             )}
+
           </>
         )}
+
       </div>
     </div>
   );
@@ -475,7 +666,7 @@ const styles = {
     background: "#322b35",
     border: "1px solid #51404d",
     padding: "24px",
-    marginBottom: "30px",
+    marginBottom: "25px",
     borderRadius: "13px",
   },
 
@@ -538,6 +729,70 @@ const styles = {
     padding: "15px",
     background: "#29232d",
     borderRadius: "8px",
+  },
+
+  filterBox: {
+    background: "#322b35",
+    border: "1px solid #51404d",
+    padding: "22px",
+    marginBottom: "25px",
+    borderRadius: "13px",
+  },
+
+  filterGrid: {
+    display: "grid",
+    gridTemplateColumns: "2fr 1fr 1fr",
+    gap: "12px",
+    marginTop: "15px",
+  },
+
+  searchInput: {
+    width: "100%",
+    boxSizing: "border-box",
+    padding: "13px",
+    background: "#29232d",
+    border: "1px solid #694b60",
+    borderRadius: "8px",
+    color: "#fff5fa",
+    outline: "none",
+    fontSize: "13px",
+  },
+
+  filterSelect: {
+    width: "100%",
+    boxSizing: "border-box",
+    padding: "13px",
+    background: "#29232d",
+    border: "1px solid #694b60",
+    borderRadius: "8px",
+    color: "#fff5fa",
+    outline: "none",
+    fontSize: "13px",
+  },
+
+  filterFooter: {
+    display: "flex",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: "10px",
+    marginTop: "12px",
+  },
+
+  filterResult: {
+    color: "#cbb9c5",
+    fontSize: "13px",
+    margin: 0,
+  },
+
+  clearButton: {
+    background: "transparent",
+    border: "1px solid #e85a9b",
+    color: "#f5a2c5",
+    padding: "8px 13px",
+    borderRadius: "7px",
+    cursor: "pointer",
+    fontWeight: "600",
   },
 
   listHeading: {
@@ -692,6 +947,8 @@ const styles = {
     color: "white",
     textDecoration: "none",
     fontWeight: "700",
+    border: "none",
+    cursor: "pointer",
   },
 };
 
