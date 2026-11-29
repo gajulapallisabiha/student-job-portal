@@ -8,20 +8,18 @@ function MyApplications() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Search and filter states
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
   const [sortOrder, setSortOrder] = useState("newest");
 
-  // Fetch applications
+  // Fetch applications with improved error handling
   useEffect(() => {
     const fetchApplications = async () => {
       try {
         const token = localStorage.getItem("token");
 
         if (!token) {
-          setError("Please login first.");
-          return;
+          throw new Error("Please login first.");
         }
 
         const response = await fetch(
@@ -33,17 +31,26 @@ function MyApplications() {
           }
         );
 
-        const data = await response.json();
+        const data = await response.json().catch(() => ({}));
 
         if (!response.ok) {
-          setError(data.message || "Failed to fetch applications");
-          return;
+          throw new Error(
+            data.message ||
+              `Failed to fetch applications (${response.status})`
+          );
         }
 
-        setApplications(data.applications || []);
+        if (!Array.isArray(data.applications)) {
+          throw new Error(
+            "Invalid application data received from server."
+          );
+        }
+
+        setApplications(data.applications);
+        setError("");
       } catch (err) {
         console.error("APPLICATION ERROR:", err);
-        setError("Unable to connect to server.");
+        setError(err.message || "Unable to connect to server.");
       } finally {
         setLoading(false);
       }
@@ -96,7 +103,8 @@ function MyApplications() {
     return [
       {
         status: "Applied",
-        changedAt: application.appliedDate || application.createdAt,
+        changedAt:
+          application.appliedDate || application.createdAt,
       },
       ...(application.status && application.status !== "Applied"
         ? [
@@ -131,10 +139,14 @@ function MyApplications() {
   const filteredApplications = applications
     .filter((application) => {
       const title =
-        application.job?.title || application.jobTitle || "";
+        application.job?.title ||
+        application.jobTitle ||
+        "";
 
       const company =
-        application.job?.company || application.company || "";
+        application.job?.company ||
+        application.company ||
+        "";
 
       const location = application.job?.location || "";
 
