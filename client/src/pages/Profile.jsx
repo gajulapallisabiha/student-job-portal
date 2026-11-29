@@ -4,6 +4,25 @@ import { useNavigate } from "react-router-dom";
 import API_URL, { API_BASE_URL } from "../api";
 import "./profile.css";
 
+const initialProfile = {
+  name: "",
+  email: "",
+  phone: "",
+  location: "",
+  education: "",
+  bio: "",
+  skills: [],
+  resumeUrl: "",
+};
+
+const readResponse = async (response) => {
+  try {
+    return await response.json();
+  } catch {
+    return {};
+  }
+};
+
 const getUniqueSkills = (value) => {
   const seen = new Set();
 
@@ -26,49 +45,62 @@ function Profile() {
   const navigate = useNavigate();
   const token = localStorage.getItem("token");
 
-  const [profile, setProfile] = useState({
-    name: "",
-    email: "",
-    phone: "",
-    location: "",
-    education: "",
-    bio: "",
-    skills: [],
-    resumeUrl: "",
-  });
-
+  const [profile, setProfile] = useState(initialProfile);
   const [skillsInput, setSkillsInput] = useState("");
   const [resumeFile, setResumeFile] = useState(null);
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
     if (!token) {
-      navigate("/login");
+      navigate("/login", { replace: true });
       return;
     }
 
     const fetchProfile = async () => {
       try {
+        setError("");
+
         const response = await fetch(`${API_URL}/profile`, {
           headers: {
             Authorization: `Bearer ${token}`,
           },
         });
 
-        const data = await response.json();
+        const data = await readResponse(response);
 
-        if (!response.ok) {
-          throw new Error(data.message || "Failed to load profile");
+        if (response.status === 401) {
+          localStorage.removeItem("token");
+          localStorage.removeItem("user");
+          navigate("/login", { replace: true });
+          return;
         }
 
-        setProfile(data.profile);
-        setSkillsInput((data.profile.skills || []).join(", "));
+        if (!response.ok) {
+          throw new Error(data.message || "Failed to load profile.");
+        }
+
+        if (!data.profile || typeof data.profile !== "object") {
+          throw new Error("Invalid profile information received.");
+        }
+
+        const loadedProfile = {
+          ...initialProfile,
+          ...data.profile,
+          skills: Array.isArray(data.profile.skills)
+            ? data.profile.skills
+            : [],
+        };
+
+        setProfile(loadedProfile);
+        setSkillsInput(loadedProfile.skills.join(", "));
       } catch (err) {
-        setError(err.message);
+        setError(err.message || "Unable to load your profile.");
       } finally {
         setLoading(false);
       }
@@ -92,10 +124,15 @@ function Profile() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (saving) return;
+    if (saving || uploading) return;
 
     setMessage("");
     setError("");
+
+    if (!token) {
+      navigate("/login", { replace: true });
+      return;
+    }
 
     const name = profile.name.trim();
     const phone = profile.phone.trim();
@@ -118,6 +155,16 @@ function Profile() {
 
     const uniqueSkills = getUniqueSkills(skillsInput);
 
+    if (uniqueSkills.length > 30) {
+      setError("You can add a maximum of 30 skills.");
+      return;
+    }
+
+    if (uniqueSkills.some((skill) => skill.length > 40)) {
+      setError("Each skill must be 40 characters or less.");
+      return;
+    }
+
     const updatedProfile = {
       name,
       phone,
@@ -139,17 +186,36 @@ function Profile() {
         body: JSON.stringify(updatedProfile),
       });
 
-      const data = await response.json();
+      const data = await readResponse(response);
 
-      if (!response.ok) {
-        throw new Error(data.message || "Profile update failed");
+      if (response.status === 401) {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+        navigate("/login", { replace: true });
+        return;
       }
 
-      setProfile(data.profile);
-      setSkillsInput((data.profile.skills || []).join(", "));
+      if (!response.ok) {
+        throw new Error(data.message || "Profile update failed.");
+      }
+
+      if (!data.profile || typeof data.profile !== "object") {
+        throw new Error("Profile was updated, but the response was invalid. Please refresh.");
+      }
+
+      const savedProfile = {
+        ...initialProfile,
+        ...data.profile,
+        skills: Array.isArray(data.profile.skills)
+          ? data.profile.skills
+          : [],
+      };
+
+      setProfile(savedProfile);
+      setSkillsInput(savedProfile.skills.join(", "));
       setMessage("Profile updated successfully!");
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Unable to update your profile.");
     } finally {
       setSaving(false);
     }
@@ -158,19 +224,32 @@ function Profile() {
   const handleResumeUpload = async (e) => {
     e.preventDefault();
 
+    if (uploading || saving) return;
+
     setMessage("");
     setError("");
+
+    if (!token) {
+      navigate("/login", { replace: true });
+      return;
+    }
 
     if (!resumeFile) {
       setError("Please select a PDF resume.");
       return;
     }
 
-    if (
-      resumeFile.type !== "application/pdf" &&
-      !resumeFile.name.toLowerCase().endsWith(".pdf")
-    ) {
-      setError("Only PDF files are allowed.");
+    const isPdfExtension = resumeFile.name.toLowerCase().endsWith(".pdf");
+    const isPdfType =
+      !resumeFile.type || resumeFile.type === "application/pdf";
+
+    if (!isPdfExtension || !isPdfType) {
+      setError("Only valid PDF files are allowed.");
+      return;
+    }
+
+    if (resumeFile.size === 0) {
+      setError("The selected file is empty. Please choose another PDF.");
       return;
     }
 
@@ -179,7 +258,9 @@ function Profile() {
       return;
     }
 
+    const form = e.currentTarget;
     const formData = new FormData();
+
     formData.append("resume", resumeFile);
 
     try {
@@ -193,10 +274,21 @@ function Profile() {
         body: formData,
       });
 
-      const data = await response.json();
+      const data = await readResponse(response);
+
+      if (response.status === 401) {
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+        navigate("/login", { replace: true });
+        return;
+      }
 
       if (!response.ok) {
-        throw new Error(data.message || "Resume upload failed");
+        throw new Error(data.message || "Resume upload failed.");
+      }
+
+      if (!data.resumeUrl || typeof data.resumeUrl !== "string") {
+        throw new Error("Resume uploaded, but its URL was not received.");
       }
 
       setProfile((previous) => ({
@@ -205,10 +297,11 @@ function Profile() {
       }));
 
       setResumeFile(null);
-      e.target.reset();
+      form.reset();
+
       setMessage("Resume uploaded successfully!");
     } catch (err) {
-      setError(err.message);
+      setError(err.message || "Unable to upload your resume.");
     } finally {
       setUploading(false);
     }
@@ -244,6 +337,7 @@ function Profile() {
   ];
 
   const completedCount = completionItems.filter(Boolean).length;
+
   const completionPercentage = Math.round(
     (completedCount / completionItems.length) * 100
   );
@@ -324,14 +418,14 @@ function Profile() {
         </div>
 
         {message && (
-          <div className="profile-alert profile-success">
+          <div className="profile-alert profile-success" role="status">
             <span>✓</span>
             {message}
           </div>
         )}
 
         {error && (
-          <div className="profile-alert profile-error">
+          <div className="profile-alert profile-error" role="alert">
             <span>!</span>
             {error}
           </div>
@@ -360,8 +454,9 @@ function Profile() {
 
               <div className="profile-form-grid">
                 <div className="profile-form-group">
-                  <label>Full Name</label>
+                  <label htmlFor="profile-name">Full Name</label>
                   <input
+                    id="profile-name"
                     name="name"
                     value={profile.name || ""}
                     onChange={handleChange}
@@ -372,8 +467,9 @@ function Profile() {
                 </div>
 
                 <div className="profile-form-group">
-                  <label>Email Address</label>
+                  <label htmlFor="profile-email">Email Address</label>
                   <input
+                    id="profile-email"
                     type="email"
                     value={profile.email || ""}
                     disabled
@@ -382,8 +478,9 @@ function Profile() {
                 </div>
 
                 <div className="profile-form-group">
-                  <label>Phone Number</label>
+                  <label htmlFor="profile-phone">Phone Number</label>
                   <input
+                    id="profile-phone"
                     name="phone"
                     type="tel"
                     value={profile.phone || ""}
@@ -395,8 +492,9 @@ function Profile() {
                 </div>
 
                 <div className="profile-form-group">
-                  <label>Location</label>
+                  <label htmlFor="profile-location">Location</label>
                   <input
+                    id="profile-location"
                     name="location"
                     value={profile.location || ""}
                     onChange={handleChange}
@@ -417,8 +515,9 @@ function Profile() {
               </div>
 
               <div className="profile-form-group">
-                <label>Education</label>
+                <label htmlFor="profile-education">Education</label>
                 <input
+                  id="profile-education"
                   name="education"
                   value={profile.education || ""}
                   onChange={handleChange}
@@ -438,8 +537,9 @@ function Profile() {
               </div>
 
               <div className="profile-form-group">
-                <label>Professional Bio</label>
+                <label htmlFor="profile-bio">Professional Bio</label>
                 <textarea
+                  id="profile-bio"
                   name="bio"
                   value={profile.bio || ""}
                   onChange={handleChange}
@@ -461,8 +561,9 @@ function Profile() {
               </div>
 
               <div className="profile-form-group">
-                <label>Your Skills</label>
+                <label htmlFor="profile-skills">Your Skills</label>
                 <input
+                  id="profile-skills"
                   value={skillsInput}
                   onChange={(e) => {
                     setSkillsInput(e.target.value);
@@ -470,6 +571,7 @@ function Profile() {
                     setError("");
                   }}
                   placeholder="React, JavaScript, Python, MongoDB"
+                  maxLength="1000"
                 />
                 <small>
                   Separate skills with commas. Duplicate skills are removed
@@ -501,7 +603,7 @@ function Profile() {
             <button
               type="submit"
               className="profile-save-button"
-              disabled={saving}
+              disabled={saving || uploading}
             >
               {saving ? "Saving Profile..." : "Save Profile"}
               {!saving && <span>→</span>}
@@ -549,9 +651,11 @@ function Profile() {
               <input
                 type="file"
                 accept=".pdf,application/pdf"
-                onChange={(e) =>
-                  setResumeFile(e.target.files[0] || null)
-                }
+                onChange={(e) => {
+                  setResumeFile(e.target.files[0] || null);
+                  setMessage("");
+                  setError("");
+                }}
               />
             </div>
 
@@ -565,7 +669,7 @@ function Profile() {
             <button
               type="submit"
               className="profile-upload-button"
-              disabled={uploading}
+              disabled={uploading || saving}
             >
               {uploading ? "Uploading Resume..." : "Upload Resume"}
               {!uploading && <span>↑</span>}
@@ -582,7 +686,7 @@ function Profile() {
               <a
                 href={`${API_BASE_URL}${profile.resumeUrl}`}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
               >
                 View Resume →
               </a>
