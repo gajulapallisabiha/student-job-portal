@@ -26,6 +26,7 @@ const allowedOrigins = [
   "http://localhost:5173",
   "http://localhost:5174",
   "http://localhost:5175",
+  "https://student-job-portal-steel.vercel.app",
   process.env.CLIENT_URL,
 ].filter(Boolean);
 
@@ -36,6 +37,7 @@ app.use(
         return callback(null, true);
       }
 
+      console.error("Blocked by CORS:", origin);
       return callback(new Error("Not allowed by CORS"));
     },
     credentials: true,
@@ -56,27 +58,15 @@ app.get("/", (req, res) => {
   });
 });
 
-// ========================================
 // API ROUTES
-// ========================================
-
 app.use("/api/auth", authRoutes);
-
 app.use("/api/jobs", jobRoutes);
-
 app.use("/api/applications", applicationRoutes);
-
 app.use("/api/profile", profileRoutes);
-
 app.use("/api/resume", resumeRoutes);
-
-// INTERVIEW SCHEDULING ROUTES
 app.use("/api/interviews", interviewRoutes);
 
-// ========================================
 // 404 ROUTE
-// ========================================
-
 app.use((req, res) => {
   res.status(404).json({
     success: false,
@@ -85,10 +75,7 @@ app.use((req, res) => {
   });
 });
 
-// ========================================
 // ERROR HANDLER
-// ========================================
-
 app.use((err, req, res, next) => {
   console.error("Server Error:", err.message);
 
@@ -100,10 +87,7 @@ app.use((err, req, res, next) => {
   });
 });
 
-// ========================================
 // MONGODB CONNECTION
-// ========================================
-
 const PORT = process.env.PORT || 5000;
 const MONGO_URI = process.env.MONGO_URI;
 
